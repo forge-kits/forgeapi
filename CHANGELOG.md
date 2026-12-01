@@ -2,6 +2,12 @@
 
 Generated from git history by `scripts/gen_changelog.py` (Conventional Commits). Do not edit by hand.
 
+## [2.0.3](https://github.com/forge-kits/forgeapi/releases/tag/v2.0.3) - 2026-12-01
+
+### Fixes
+
+- **cli:** Do not use signal.SIGKILL on Windows, where it does not exist, so runserver stops cleanly ([`fee3b00`](https://github.com/forge-kits/forgeapi/commit/fee3b00))
+
 ## [2.0.2](https://github.com/forge-kits/forgeapi/releases/tag/v2.0.2) - 2026-11-27
 
 ### Fixes
