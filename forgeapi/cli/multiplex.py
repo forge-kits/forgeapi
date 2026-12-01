@@ -28,6 +28,8 @@ STATE_STOPPED = "stopped"
 
 _ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
+SIGKILL = getattr(signal, "SIGKILL", None)  # Windows has no SIGKILL; `_signal` maps None to `kill()` there
+
 
 @dataclass
 class Proc:
@@ -254,7 +256,7 @@ class Multiplexer:
     async def _stop(self, name: str, child: asyncio.subprocess.Process, *, quiet: bool = False) -> None:
         if child.returncode is not None:
             return
-        for sig, wait in ((signal.SIGINT, self._grace), (signal.SIGTERM, self._grace), (signal.SIGKILL, None)):
+        for sig, wait in ((signal.SIGINT, self._grace), (signal.SIGTERM, self._grace), (SIGKILL, None)):
             self._signal(child, sig)
             try:
                 await asyncio.wait_for(child.wait(), wait)
@@ -268,13 +270,13 @@ class Multiplexer:
         """Last resort for the caller's ``finally``: SIGKILL whatever still runs (a second Ctrl+C during shutdown)."""
         for child in self._running.values():
             if child.returncode is None:
-                self._signal(child, signal.SIGKILL)
+                self._signal(child, SIGKILL)
 
     @staticmethod
-    def _signal(child: asyncio.subprocess.Process, sig: int) -> None:
+    def _signal(child: asyncio.subprocess.Process, sig: int | None) -> None:
         try:
             if os.name == "nt":
-                child.terminate() if sig != signal.SIGKILL else child.kill()
+                child.kill() if sig == SIGKILL else child.terminate()
             else:
                 os.killpg(child.pid, sig)
         except (ProcessLookupError, PermissionError):
