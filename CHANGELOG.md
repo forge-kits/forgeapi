@@ -2,6 +2,12 @@
 
 Generated from git history by `scripts/gen_changelog.py` (Conventional Commits). Do not edit by hand.
 
+## [2.0.5](https://github.com/forge-kits/forgeapi/releases/tag/v2.0.5) - 2026-12-01
+
+### Fixes
+
+- **cli:** Run the plain server on Windows instead of the tabbed interface, whose stopped uvicorn --reload left its worker holding the port ([`319d237`](https://github.com/forge-kits/forgeapi/commit/319d237))
+
 ## [2.0.4](https://github.com/forge-kits/forgeapi/releases/tag/v2.0.4) - 2026-12-01
 
 ### Fixes
