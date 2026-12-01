@@ -2,6 +2,12 @@
 
 Generated from git history by `scripts/gen_changelog.py` (Conventional Commits). Do not edit by hand.
 
+## [2.0.4](https://github.com/forge-kits/forgeapi/releases/tag/v2.0.4) - 2026-12-01
+
+### Fixes
+
+- **devui:** Drop output that arrives after the interface is taken down instead of raising NoMatches ([`c9ae89c`](https://github.com/forge-kits/forgeapi/commit/c9ae89c))
+
 ## [2.0.3](https://github.com/forge-kits/forgeapi/releases/tag/v2.0.3) - 2026-12-01
 
 ### Fixes
