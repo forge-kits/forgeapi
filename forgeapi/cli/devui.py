@@ -16,6 +16,7 @@ from rich.text import Text
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.content import Content
+from textual.css.query import NoMatches
 from textual.widgets import Footer, Input, RichLog, TabbedContent, TabPane
 
 from forgeapi.cli import multiplex
@@ -166,8 +167,13 @@ class DevApp(App[int]):
         log.write(text, scroll_end=log.is_vertical_scroll_end or log.virtual_size.height == 0)
 
     def _write(self, entry: Entry) -> None:
-        self._append(self.query_one(f"#log-{entry.view}", RichLog), self._render(entry, named=False))
-        self._append(self.query_one("#stream", RichLog), self._render(entry, named=True))
+        if not self.is_mounted:                     # the multiplexer reports "stopped" while the app is torn down
+            return
+        try:
+            self._append(self.query_one(f"#log-{entry.view}", RichLog), self._render(entry, named=False))
+            self._append(self.query_one("#stream", RichLog), self._render(entry, named=True))
+        except NoMatches:                           # the widgets are already gone
+            pass
 
     def _redraw(self) -> None:
         for view in self._views:

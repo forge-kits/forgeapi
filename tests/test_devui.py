@@ -265,6 +265,16 @@ async def test_quit_stops_the_multiplexer_and_exits():
     assert app.return_value == 0
 
 
+async def test_output_after_the_interface_is_gone_is_dropped():
+    # the multiplexer reports "stopped" from `finally`, when the windows are already taken down
+    app, holder = make_app()
+    async with app.run_test(size=(120, 30)) as pilot:
+        await pilot.pause()
+        await pilot.press("q")
+        await pilot.pause()
+    holder["mux"].emit("server", "stopped", "status")           # must not raise NoMatches
+
+
 async def test_second_quit_press_kills_immediately():
     app, holder = make_app()
     async with app.run_test(size=(120, 30)) as pilot:
