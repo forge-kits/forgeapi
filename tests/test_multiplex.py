@@ -313,11 +313,14 @@ async def test_no_auto_restart_leaves_the_worker_exited():
 from forgeapi.cli.commands.runserver_cmd import RunserverCommand  # noqa: E402
 
 
-def _runserver(monkeypatch, args, *, textual):
+def _runserver(monkeypatch, args, *, textual, tabs_supported=True):
     import importlib.util
     import sys
     import types
 
+    from forgeapi.cli.commands import runserver_cmd
+
+    monkeypatch.setattr(runserver_cmd, "TABS_SUPPORTED", tabs_supported)
     seen = {}
     monkeypatch.setitem(sys.modules, "uvicorn", types.SimpleNamespace(run=lambda *a, **kw: seen.update(plain=True)))
     real = importlib.util.find_spec
@@ -333,6 +336,16 @@ def test_runserver_shows_tabs_when_textual_is_installed(monkeypatch):
 
 def test_runserver_is_plain_without_textual(monkeypatch):
     assert _runserver(monkeypatch, [], textual=False) == {"plain": True}
+
+
+def test_runserver_is_plain_on_windows_even_with_textual(monkeypatch):
+    assert _runserver(monkeypatch, [], textual=True, tabs_supported=False) == {"plain": True}
+
+
+def test_tabs_are_off_on_windows_only():
+    from forgeapi.cli.commands import runserver_cmd
+
+    assert runserver_cmd.TABS_SUPPORTED is (sys.platform != "win32")
 
 
 def test_no_reload_flag_in_tabs(monkeypatch):

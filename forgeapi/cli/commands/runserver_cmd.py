@@ -6,6 +6,11 @@ from pathlib import Path
 from forgeapi.cli.base import Command
 from forgeapi.cli.multiplex import Proc
 
+#: The tabbed interface runs the server, the queue worker and the scheduler as separate processes.  Not on
+#: Windows: there a stopped `uvicorn --reload` leaves its worker behind (holding the port), and uvicorn's
+#: reload sends Ctrl+C to every process on the console.  Windows gets the plain server instead.
+TABS_SUPPORTED = sys.platform != "win32"
+
 
 def _forgeapi_argv(*args: str) -> list[str]:
     """Run another forgeapi command with the interpreter that runs this one."""
@@ -37,7 +42,8 @@ Usage: forgeapi runserver [options]
 
 Starts the dev server via uvicorn. With `pip install forge-kits[dev]` it runs the server,
 the queue worker and the scheduler as separate processes in one terminal, one tab per
-process (plus `logs`), with reload on. Without it, only the web server starts.
+process (plus `logs`), with reload on. Without it, and always on Windows, only the web
+server starts (the queue worker and the scheduler then run inside it).
 
 Options:
   --port <N>     Port (default 8000)
@@ -95,7 +101,7 @@ Examples:
 
         import importlib.util
 
-        if importlib.util.find_spec("textual") is not None:
+        if TABS_SUPPORTED and importlib.util.find_spec("textual") is not None:
             self._run_dev(app_path, host, port, True if reload is None else reload)
             return
 
