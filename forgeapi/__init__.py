@@ -9,6 +9,7 @@ from .schemas import BaseSchema, Schema
 from .database import ModelMixin, scope, ModelObserver
 from .broadcasting import BroadcastManager, broadcast
 from .controllers import Controller, route
+from .websocket import WebSocketController
 from .middleware import Middleware, Guard
 from .logging import Log
 from .policies import Policy, gate
@@ -48,6 +49,7 @@ __all__ = [
     # Controllers
     "Controller",
     "route",
+    "WebSocketController",
     # Middleware
     "Middleware",
     "Guard",

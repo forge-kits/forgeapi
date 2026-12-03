@@ -1,6 +1,7 @@
 from typing import Optional, Union
 
 from fastapi import Request
+from starlette.requests import HTTPConnection
 from tortoise import timezone
 
 from forgeapi.exceptions import ForgeAPIConfigError, SessionExpiredError, SessionInvalidError
@@ -107,7 +108,7 @@ class CookieStrategy(AuthStrategy):
             samesite=self._samesite,
         )
 
-    async def authenticate(self, request: Request) -> Optional[Union[str, int]]:
+    async def authenticate(self, request: HTTPConnection) -> Optional[Union[str, int]]:
         """Look the session cookie up and return its user id.
 
         Returns:

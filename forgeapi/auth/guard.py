@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 from typing import Annotated, Any, Optional, TYPE_CHECKING
-from fastapi import Depends, HTTPException, Request
+from fastapi import Depends, HTTPException
+from starlette.requests import HTTPConnection
 from forgeapi.exceptions import ForgeAPIAuthError
 from forgeapi.logging import log
 
@@ -16,6 +17,11 @@ _log = log.channel("auth.guard")
 
 def _user_id(user: Any) -> Any:
     return user.pk if hasattr(user, "pk") else user.id
+
+
+def _where(request: HTTPConnection) -> str:
+    """``GET /path`` for an HTTP request, ``WS /path`` for a WebSocket (it has no method)."""
+    return f"{getattr(request, 'method', 'WS')} {request.url.path}"
 
 
 class Guard:
@@ -90,8 +96,8 @@ class Guard:
     # Authentication — the single domain-error → HTTP translation point
     # ------------------------------------------------------------------
 
-    async def authenticate(self, request: Request, *, required: bool = True) -> Any:
-        """Authenticate *request* and return the user.
+    async def authenticate(self, request: HTTPConnection, *, required: bool = True) -> Any:
+        """Authenticate *request* (an HTTP request or a WebSocket) and return the user.
 
         Semantics (uniform across all strategies):
 
@@ -105,8 +111,8 @@ class Guard:
             user_id = await self._strategy.authenticate(request)
         except ForgeAPIAuthError as exc:
             _log.debug(
-                "Guard '%s': 401 (%s) on %s %s",
-                self.name, exc.code, request.method, request.url.path,
+                "Guard '%s': 401 (%s) on %s",
+                self.name, exc.code, _where(request),
             )
             raise self._unauthorized(str(exc), code=exc.code)
 
@@ -114,8 +120,8 @@ class Guard:
             if not required:
                 return None
             _log.debug(
-                "Guard '%s': 401 — no credentials on %s %s",
-                self.name, request.method, request.url.path,
+                "Guard '%s': 401 — no credentials on %s",
+                self.name, _where(request),
             )
             raise self._unauthorized("Not authenticated", code="missing_credentials")
 
@@ -218,7 +224,7 @@ class Guard:
     def _build_dep(self, *, required: bool) -> Any:
         _guard = self
 
-        async def _resolve(request: Request):
+        async def _resolve(request: HTTPConnection):
             return await _guard.authenticate(request, required=required)
 
         model = self._user_model

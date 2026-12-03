@@ -6,7 +6,7 @@ import time
 from typing import Any, Dict, List, Optional, Union
 from urllib.parse import parse_qsl, unquote
 
-from fastapi import Request
+from starlette.requests import HTTPConnection
 
 from forgeapi.exceptions import TokenExpiredError, TokenInvalidError
 from forgeapi.logging import log
@@ -187,7 +187,7 @@ class TelegramStrategy(AuthStrategy):
 
         return {**user_data, "auth_date": auth_date}
 
-    async def authenticate(self, request: Request) -> Optional[int]:
+    async def authenticate(self, request: HTTPConnection) -> Optional[int]:
         """Validate Telegram init data from the request headers.
 
         Args:
@@ -208,7 +208,7 @@ class TelegramStrategy(AuthStrategy):
         return self.validate_init_data(init_data)["id"]
 
     @staticmethod
-    def _extract(request: Request) -> Optional[str]:
+    def _extract(request: HTTPConnection) -> Optional[str]:
         if header := request.headers.get("X-Telegram-Init-Data"):
             return header
         auth = request.headers.get("Authorization", "")

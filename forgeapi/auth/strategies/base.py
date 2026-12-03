@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 from typing import Optional, Union
-from fastapi import Request
+from starlette.requests import HTTPConnection
 
 
 class AuthStrategy(ABC):
@@ -28,8 +28,8 @@ class AuthStrategy(ABC):
         """Called once by the guard that owns this strategy.  Does nothing by default."""
 
     @abstractmethod
-    async def authenticate(self, request: Request) -> Optional[Union[str, int]]:
-        """Authenticate the request.
+    async def authenticate(self, request: HTTPConnection) -> Optional[Union[str, int]]:
+        """Authenticate the request (an HTTP request or a WebSocket handshake).
 
         Returns:
             The user's identifier (primary key) on success, ``None`` if

@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 from typing import Annotated, Any, Optional
-from fastapi import Depends, Request
+from fastapi import Depends
+from starlette.requests import HTTPConnection
 
 
 # ---------------------------------------------------------------------------
@@ -16,12 +17,12 @@ from fastapi import Depends, Request
 # ---------------------------------------------------------------------------
 
 
-async def _resolve_current(request: Request) -> Any:
+async def _resolve_current(request: HTTPConnection) -> Any:
     from .facade import auth
     return await auth.guard().authenticate(request, required=True)
 
 
-async def _resolve_optional(request: Request) -> Any:
+async def _resolve_optional(request: HTTPConnection) -> Any:
     from .facade import auth
     return await auth.guard().authenticate(request, required=False)
 
