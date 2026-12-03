@@ -2,6 +2,12 @@
 
 Generated from git history by `scripts/gen_changelog.py` (Conventional Commits). Do not edit by hand.
 
+## [2.2.1](https://github.com/forge-kits/forgeapi/releases/tag/v2.2.1) - 2026-12-03
+
+### Fixes
+
+- **auth:** TelegramStrategy reads init_data from the WebSocket query ([`a62b244`](https://github.com/forge-kits/forgeapi/commit/a62b244))
+
 ## [2.2.0](https://github.com/forge-kits/forgeapi/releases/tag/v2.2.0) - 2026-12-03
 
 ### Features
