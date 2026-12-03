@@ -2,6 +2,23 @@
 
 Generated from git history by `scripts/gen_changelog.py` (Conventional Commits). Do not edit by hand.
 
+## [2.2.0](https://github.com/forge-kits/forgeapi/releases/tag/v2.2.0) - 2026-12-03
+
+### Features
+
+- **core:** Startup and shutdown hooks for providers ([`d5ae6b9`](https://github.com/forge-kits/forgeapi/commit/d5ae6b9))
+- **websocket:** Handlers take dependencies like a route, permissions work on a socket ([`c87e4aa`](https://github.com/forge-kits/forgeapi/commit/c87e4aa))
+- **devtools:** Add a dev dashboard at /dev ([`55a2ea6`](https://github.com/forge-kits/forgeapi/commit/55a2ea6))
+- **websocket:** Add WebSocketController and auth on WebSocket routes ([`aad62e9`](https://github.com/forge-kits/forgeapi/commit/aad62e9))
+
+### Refactoring
+
+- **controllers:** Type the @route decorators and Controller attributes ([`d658de7`](https://github.com/forge-kits/forgeapi/commit/d658de7))
+
+### Documentation
+
+- Document WebSocketController and the dev dashboard ([`ea9d393`](https://github.com/forge-kits/forgeapi/commit/ea9d393))
+
 ## [2.0.5](https://github.com/forge-kits/forgeapi/releases/tag/v2.0.5) - 2026-12-01
 
 ### Fixes
