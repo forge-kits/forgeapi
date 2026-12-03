@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-from fastapi import Depends, HTTPException, Request
+from fastapi import Depends, HTTPException
+from starlette.requests import HTTPConnection
 from tortoise.models import Model
 
-async def _resolve_db_user(request: Request, guard_name: str | None) -> Model:
+async def _resolve_db_user(request: HTTPConnection, guard_name: str | None) -> Model:
     """Authenticate via *guard_name* and return the guard's DB user instance."""
     from forgeapi.auth.facade import auth
 
@@ -49,7 +50,7 @@ def require_permission(*permissions: str, guard: str | None = None):
         async def create_task(self, user=require_permission("create:tasks", guard="worker")):
             ...
     """
-    async def _check(request: Request) -> Model:
+    async def _check(request: HTTPConnection) -> Model:
         db_user = await _resolve_db_user(request, guard)
         if not await db_user.can(*permissions):
             raise HTTPException(status_code=403, detail="Forbidden")
@@ -88,7 +89,7 @@ def require_role(*roles: str, guard: str | None = None):
         async def dashboard(self, user=require_role("supervisor", guard="worker")):
             ...
     """
-    async def _check(request: Request) -> Model:
+    async def _check(request: HTTPConnection) -> Model:
         db_user = await _resolve_db_user(request, guard)
         if not await db_user.has_role(*roles):
             raise HTTPException(status_code=403, detail="Forbidden")

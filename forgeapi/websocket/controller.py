@@ -5,6 +5,7 @@ import inspect
 import json
 import typing
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
 from typing import Any, ClassVar
 
 from fastapi import HTTPException, WebSocket
@@ -15,8 +16,8 @@ from starlette.websockets import WebSocketDisconnect, WebSocketState
 from forgeapi.controllers import Controller, route
 from forgeapi.exceptions import ForgeAPIConfigError
 from forgeapi.logging import log
-from forgeapi.policies import gate
 
+from .dependencies import dependency_of, resolve_all
 from .events import (
     CLOSE_FORBIDDEN,
     CLOSE_INTERNAL,
@@ -32,6 +33,42 @@ from .registry import ConnectionRegistry
 _log = log.channel("websocket")
 
 _HTTP_TO_CLOSE = {401: CLOSE_UNAUTHORIZED, 403: CLOSE_FORBIDDEN}
+_EMPTY = inspect.Parameter.empty
+
+
+@dataclass
+class _Plan:
+    """What a handler takes: the message data (events only) and its dependencies, by parameter name."""
+
+    data: str | None = None
+    adapter: TypeAdapter[Any] | None = None
+    dependencies: dict[str, Callable[..., Any]] = field(default_factory=dict)
+
+
+def _make_plan(fn: Callable[..., Any], *, takes_data: bool) -> _Plan:
+    """Sort the parameters of a handler into dependencies and the one that receives the message data."""
+    plan = _Plan()
+    hints = typing.get_type_hints(fn, include_extras=True)       # NameError: a forward reference, retried later
+    owner = getattr(fn, "__qualname__", repr(fn))
+    for param in list(inspect.signature(fn).parameters.values())[1:]:        # without self
+        annotation = hints.get(param.name, param.annotation)
+        if param.kind in (param.VAR_POSITIONAL, param.VAR_KEYWORD):
+            raise ForgeAPIConfigError(f"{owner} takes *args or **kwargs.", hint="Name the parameters.")
+        call = dependency_of(annotation, param.default)
+        if call is not None:
+            plan.dependencies[param.name] = call
+        elif takes_data and plan.data is None:
+            plan.data = param.name
+            plan.adapter = TypeAdapter(Any if annotation is _EMPTY else annotation)
+        else:
+            raise ForgeAPIConfigError(
+                f"{owner}: parameter '{param.name}' is not a dependency"
+                + (" and the message data is already taken by another parameter." if takes_data else "."),
+                hint="Besides the message data (one parameter, validated against its annotation), a handler takes "
+                     "dependencies: 'user: CurrentUser', 'actor=RequirePermission(\"x\")'."
+                     if takes_data else "on_connect takes only dependencies: 'user: CurrentUser'.",
+            )
+    return plan
 
 
 def _collect_events(cls: type) -> dict[str, str]:
@@ -47,11 +84,6 @@ def _collect_events(cls: type) -> dict[str, str]:
                 f"{cls.__name__}.{attr} is an @event handler but is not async.",
                 hint="Declare it with 'async def'.",
             )
-        if len(list(inspect.signature(fn).parameters)) > 2:
-            raise ForgeAPIConfigError(
-                f"{cls.__name__}.{attr} takes more than one parameter besides self.",
-                hint="An @event handler takes only the validated 'data'.",
-            )
         if name in events:
             raise ForgeAPIConfigError(
                 f"{cls.__name__}: event '{name}' is handled by both '{events[name]}' and '{attr}'.",
@@ -62,39 +94,44 @@ def _collect_events(cls: type) -> dict[str, str]:
 
 
 class WebSocketController(Controller):
-    """A controller for one WebSocket endpoint: auth, guards, policies and event dispatch.
+    """A controller for one WebSocket endpoint: guards, dependencies and policies like in an HTTP controller.
 
-    One instance serves one connection, so ``self.user`` and ``self.websocket`` are that
-    connection's::
+    ::
 
         class ChatController(WebSocketController):
-            prefix = "/chat"                  # the endpoint is /chat/ws
-            auth = CurrentUser                # optional: the user is then self.user
+            prefix = "/chat"                                  # the endpoint is {api_prefix}/chat/ws
+            guards = [CurrentUser, RequirePermission("chat:use")]      # before the handshake is accepted
 
-            async def on_connect(self) -> None:
-                await self.send("welcome", {"user": self.user.id})
+            async def on_connect(self, user: CurrentUser) -> None:
+                await self.send("welcome", {"user": user.name})
 
             @event("message")
-            async def message(self, data: MessageIn) -> None:
-                await self.authorize("send", Room)           # raises 403 -> error to the client
-                await self.broadcast("message", {"text": data.text})
+            async def message(self, data: MessageIn, user: CurrentUser) -> None:
+                await gate.authorize(user, "send", Room)
+                await self.broadcast("message", {"user": user.name, "text": data.text})
+
+            @event("kick")
+            async def kick(self, data: KickIn, actor=RequirePermission("chat:moderate")) -> None: ...
+
+    ``guards`` work as in any controller and run before the handshake is accepted: a client without
+    access gets an HTTP 401 or 403 and never sees an open socket.  Without ``guards`` the socket is open
+    to everyone.
+
+    The handlers ``on_connect`` and ``@event`` may take dependencies as parameters, exactly like a
+    route does.  They are resolved for **each message** (see :mod:`.dependencies`), so a revoked
+    session or a permission taken away is noticed on the next message, and a permission asked by
+    one event is checked for that event only.
 
     Messages are JSON ``{"type": "<event>", "data": ...}`` both ways.  Problems with a message
-    (bad JSON, unknown event, invalid data, a refused ``authorize``) come back as
-    ``{"type": "error", "data": {"code": ..., "detail": ...}}`` and the connection stays open.
+    (bad JSON, unknown event, invalid data, a dependency or ``gate.authorize`` that refuses) come
+    back as ``{"type": "error", "data": {"code": ..., "detail": ...}}`` and the connection stays open.
 
-    ``guards`` and ``auth`` run before the handshake is accepted, so a client without access
-    gets an HTTP 401 or 403 and never sees an open socket.
-
-    The registry of connections lives in the memory of one process.  With several workers a
-    ``broadcast`` reaches only the clients connected to the same worker.
+    One instance serves one connection.  The registry of connections lives in the memory of one
+    process: with several workers a ``broadcast`` reaches only the clients of the same worker.
     """
 
     #: Path of the endpoint, relative to ``prefix``.
     path: ClassVar[str] = "/ws"
-    #: An ``Annotated`` auth dependency (``CurrentUser``, ``guard("x").current_user()``).
-    #: When set, the authenticated user is ``self.user``.
-    auth: ClassVar[Any] = None
     #: Allowed ``Origin`` values, ``None`` to skip the check.  Browsers always send ``Origin``,
     #: so with a cookie session this blocks other sites from opening the socket as the user.
     #: A client with no ``Origin`` header (not a browser) is let through.
@@ -104,26 +141,24 @@ class WebSocketController(Controller):
     #: The route handler FastAPI calls for a connection.  Built for each subclass, see ``__init_subclass__``.
     serve: ClassVar[Callable[..., Awaitable[None]]]
     _events: ClassVar[dict[str, str]]
-    _adapters: ClassVar[dict[str, TypeAdapter[Any] | None]]
+    _plans: ClassVar[dict[str, _Plan]]
 
     websocket: WebSocket
-    user: Any
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
         cls.connections = ConnectionRegistry()
         cls._events = _collect_events(cls)
-        cls._adapters = {}
+        cls._plans = {}
+        for method in ("on_connect", *cls._events.values()):         # mistakes show when the class is defined
+            try:
+                cls._plan_of(method)
+            except NameError:
+                pass                                                  # a forward reference: planned on first use
 
-        # The route handler is built per class: its path is ``cls.path`` and, when ``auth`` is
-        # set, it has a ``user`` parameter typed with that dependency so FastAPI resolves it.
-        if cls.auth is None:
-            async def serve(self: "WebSocketController", websocket: WebSocket) -> None:
-                await self._serve(websocket, None)
-        else:
-            async def serve(self: "WebSocketController", websocket: WebSocket, user: Any) -> None:  # type: ignore[misc]
-                await self._serve(websocket, user)
-            serve.__annotations__["user"] = cls.auth
+        # The route handler is built per class: its path is ``cls.path``.
+        async def serve(self: "WebSocketController", websocket: WebSocket) -> None:
+            await self._serve(websocket)
 
         serve.__qualname__ = f"{cls.__qualname__}.serve"
         cls.serve = route.ws(cls.path)(serve)
@@ -133,10 +168,13 @@ class WebSocketController(Controller):
     # ------------------------------------------------------------------
 
     async def on_connect(self) -> None:
-        """Called once the handshake is accepted.  Raise ``HTTPException`` or call :meth:`close` to refuse."""
+        """Runs once the handshake is accepted.  May take dependencies (``user: CurrentUser``).
+
+        Raise ``HTTPException`` or call :meth:`close` to refuse.
+        """
 
     async def on_disconnect(self, code: int) -> None:
-        """Called once when the connection ends, whoever ended it.  *code* is the close code."""
+        """Runs once when the connection ends, whoever ended it.  *code* is the close code."""
 
     # ------------------------------------------------------------------
     # Sending
@@ -167,16 +205,15 @@ class WebSocketController(Controller):
             await self.websocket.close(code=code, reason=reason)
 
     # ------------------------------------------------------------------
-    # Authorization
-    # ------------------------------------------------------------------
-
-    async def authorize(self, action: str, subject: Any = None) -> None:
-        """``gate.authorize(self.user, action, subject)``: raises 403 when the policy denies."""
-        await gate.authorize(self.user, action, subject)
-
-    # ------------------------------------------------------------------
     # Connection loop
     # ------------------------------------------------------------------
+
+    @classmethod
+    def _plan_of(cls, method: str) -> _Plan:
+        plan = cls._plans.get(method)
+        if plan is None:
+            plan = cls._plans[method] = _make_plan(getattr(cls, method), takes_data=method != "on_connect")
+        return plan
 
     def _origin_allowed(self, websocket: WebSocket) -> bool:
         allowed = type(self).allowed_origins
@@ -185,7 +222,7 @@ class WebSocketController(Controller):
         origin = websocket.headers.get("origin")
         return origin is None or origin in allowed
 
-    async def _serve(self, websocket: WebSocket, user: Any) -> None:
+    async def _serve(self, websocket: WebSocket) -> None:
         cls = type(self)
         if not self._origin_allowed(websocket):
             _log.warning("WebSocket origin rejected", origin=websocket.headers.get("origin"), path=websocket.url.path)
@@ -193,17 +230,16 @@ class WebSocketController(Controller):
             return
 
         self.websocket = websocket
-        self.user = user
         await websocket.accept()
         cls.connections.add(self)
         code = 1000
         try:
-            await self.on_connect()
+            await self.on_connect(**await resolve_all(cls._plan_of("on_connect").dependencies, websocket))
             while websocket.application_state == WebSocketState.CONNECTED:
                 await self._handle_next_message()
         except WebSocketDisconnect as exc:
             code = exc.code
-        except HTTPException as exc:                          # refused in on_connect
+        except HTTPException as exc:                          # refused in on_connect (or by one of its dependencies)
             code = _HTTP_TO_CLOSE.get(exc.status_code, CLOSE_POLICY)
             await self.close(code, str(exc.detail))
         except Exception as exc:
@@ -241,29 +277,17 @@ class WebSocketController(Controller):
         await self._dispatch(method, message.get("data"))
 
     async def _dispatch(self, method: str, data: Any) -> None:
-        adapter = self._adapter(method)
-        args: list[Any] = []
-        if adapter is not None:
-            try:
-                args.append(adapter.validate_python(data))
-            except ValidationError as exc:
-                detail = jsonable_encoder(exc.errors(include_url=False, include_context=False, include_input=False))
-                await self.send_error(ERROR_VALIDATION, detail)
-                return
+        """Run an ``@event`` handler: its dependencies first (an unauthorised client learns nothing about the data)."""
+        plan = type(self)._plan_of(method)
         try:
-            await getattr(self, method)(*args)
+            kwargs = await resolve_all(plan.dependencies, self.websocket)
+            if plan.adapter is not None and plan.data is not None:
+                try:
+                    kwargs[plan.data] = plan.adapter.validate_python(data)
+                except ValidationError as exc:
+                    detail = jsonable_encoder(exc.errors(include_url=False, include_context=False, include_input=False))
+                    await self.send_error(ERROR_VALIDATION, detail)
+                    return
+            await getattr(self, method)(**kwargs)
         except HTTPException as exc:
             await self.send_error(f"http_{exc.status_code}", exc.detail)
-
-    @classmethod
-    def _adapter(cls, method: str) -> TypeAdapter[Any] | None:
-        """Pydantic adapter for the ``data`` parameter of *method*, or ``None`` when it has none."""
-        if method not in cls._adapters:
-            fn = getattr(cls, method)
-            params = list(inspect.signature(fn).parameters.values())[1:]
-            if not params:
-                cls._adapters[method] = None
-            else:
-                hints = typing.get_type_hints(fn)
-                cls._adapters[method] = TypeAdapter(hints.get(params[0].name, Any))
-        return cls._adapters[method]

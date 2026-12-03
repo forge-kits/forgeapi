@@ -814,11 +814,13 @@ forgeapi make:controller AdminUser     # controllers/admin/user_controller.py
 
 ### WebSocket controllers
 
-`WebSocketController` is a controller for one WebSocket endpoint: authentication and guards before the handshake, JSON messages routed to `@event` handlers with validated data, and policies per message.
+`WebSocketController` is a controller for one WebSocket endpoint. It reads like an HTTP controller: `guards` on the class, dependencies as parameters of the handlers (`user: CurrentUser`, `RequirePermission(...)`), policies through `gate.authorize`. What is new is the routing: JSON messages go to `@event` handlers with validated data.
 
 ```python
 from forgeapi import WebSocketController
 from forgeapi.auth import CurrentUser
+from forgeapi.permissions import RequirePermission
+from forgeapi.policies import gate
 from forgeapi.websocket import event
 from pydantic import BaseModel
 
@@ -828,38 +830,57 @@ class MessageIn(BaseModel):
 
 
 class ChatController(WebSocketController):
-    prefix = "/chat"          # the endpoint is {api_prefix}/chat/ws
-    auth = CurrentUser        # optional: the signed-in user is then self.user
+    prefix = "/chat"                                          # the endpoint is {api_prefix}/chat/ws
+    guards = [CurrentUser, RequirePermission("chat:use")]     # checked before the handshake
 
-    async def on_connect(self) -> None:
-        await self.send("welcome", {"user": self.user.name})
+    async def on_connect(self, user: CurrentUser) -> None:
+        await self.send("welcome", {"user": user.name})
 
     @event("message")
-    async def message(self, data: MessageIn) -> None:
-        await self.authorize("send", Room)       # a refused policy comes back as an error message
-        await self.broadcast("message", {"user": self.user.name, "text": data.text})
+    async def message(self, data: MessageIn, user: CurrentUser) -> None:
+        await gate.authorize(user, "send", Room)              # a refused policy comes back as an error message
+        await self.broadcast("message", {"user": user.name, "text": data.text})
+
+    @event("kick")
+    async def kick(self, data: KickIn, actor=RequirePermission("chat:moderate")) -> None:
+        ...                                                   # this permission is checked for this event only
 ```
 
-One instance serves one connection, so `self.user` and `self.websocket` belong to that client. Messages are JSON in both directions: `{"type": "message", "data": {...}}`.
+Messages are JSON in both directions: `{"type": "message", "data": {...}}`. One instance serves one connection.
+
+#### guards
+
+`guards` works as in any controller: a list of dependencies (`CurrentUser`, `RequirePermission(...)`, your own `Guard`) that run before the handshake is accepted. A client that fails one gets HTTP 401 or 403 and the socket is never opened. Without `guards` the socket is open to everyone.
+
+#### Dependencies of handlers
+
+`on_connect` and every `@event` handler may take dependencies as parameters, as a route does: `user: CurrentUser`, `OptionalUser`, `guard("admin").current_user()`, `actor=RequirePermission("x")`, `RequireRole("x")`, your own `Guard`, or any `Depends(...)`.
+
+Because a socket stays open, they are resolved **for each message**, not once. A session that was revoked elsewhere, or a permission that was taken away, is noticed on the next message: the client gets an error message and the connection stays. A permission asked by one event is checked for that event only.
+
+A dependency may take the connection (a parameter annotated `HTTPConnection` or `WebSocket`), other dependencies, and parameters that have a default. A socket has no query, header or body parameters: a dependency that needs one closes the connection with 1011, because it is a mistake in the code.
+
+Besides its dependencies an event handler has one parameter: the message data, validated against its annotation (a Pydantic model, `dict`, `int`, ...). The dependencies are checked first, so a client that is not signed in learns nothing about the data. `on_connect` has no message data, only dependencies, and `on_disconnect(code)` takes only the close code.
+
+#### send and broadcast
+
+| Method | Who gets it |
+|---|---|
+| `await self.send(name, data)` | Only this client: the one whose message is being handled |
+| `await self.broadcast(name, data, include_self=True)` | Every client connected to this controller class in this process. `include_self=False` skips the sender |
+| `await self.send_error(code, detail)` | This client, as an `error` message |
+| `await self.close(code=1000, reason=None)` | Closes this connection |
+
+`self.websocket` is the raw `WebSocket` of this connection.
 
 | Class variable | Meaning |
 |---|---|
 | `path` | Path under `prefix`. Default `/ws` |
-| `auth` | An auth dependency: `CurrentUser`, `guard("admin").current_user()`. The user is `self.user`. A client without access gets HTTP 401 and the socket is never opened |
-| `guards` | As in any controller. They run before the handshake is accepted |
 | `allowed_origins` | List of allowed `Origin` values (`"*"` allows all). Default `None`: no check. Browsers always send `Origin`, so with cookie sessions this stops other sites from opening the socket as the user. A client that sends no `Origin` (not a browser) is let in |
 
-| Method | What it does |
-|---|---|
-| `@event("name")` | Marks the handler of the incoming event `name`. `async` only. At most one parameter besides `self`: the `data`, validated against its annotation (a Pydantic model, `dict`, `int`, ...) |
-| `on_connect()` | Runs once the handshake is accepted. Raise `HTTPException` or call `close()` to refuse |
-| `on_disconnect(code)` | Runs once when the connection ends, whoever ended it |
-| `send(name, data)` | Send an event to this client |
-| `broadcast(name, data, include_self=True)` | Send an event to every client of this controller class connected to this process |
-| `authorize(action, subject=None)` | `gate.authorize(self.user, action, subject)`: raises 403 when the policy denies |
-| `close(code=1000, reason=None)` | Close the connection |
+#### Errors
 
-**Errors do not close the connection.** Bad JSON, a message without `type`, a binary frame, an unknown event, invalid data or a refused `authorize` come back as `{"type": "error", "data": {"code": "...", "detail": ...}}`:
+Errors do not close the connection. Bad JSON, a message without `type`, a binary frame, an unknown event, invalid data, a dependency that refuses and a `gate.authorize` that denies come back as `{"type": "error", "data": {"code": "...", "detail": ...}}`:
 
 | `code` | When |
 |---|---|
@@ -867,11 +888,11 @@ One instance serves one connection, so `self.user` and `self.websocket` belong t
 | `invalid_message` | Not `{"type": "<event>", ...}`, or a binary frame |
 | `unknown_event` | No `@event` handler for that `type` |
 | `validation_error` | `data` does not fit the annotation. `detail` lists the errors |
-| `http_<status>` | A handler raised `HTTPException`, for example `http_403` from `authorize` |
+| `http_<status>` | A dependency or a handler raised `HTTPException`: `http_401` (not signed in), `http_403` (no permission, or `gate.authorize` denied) |
 
-A handler that raises anything else closes the socket with code 1011. If `on_connect` raises `HTTPException`, the socket closes with 4401 (401), 4403 (403) or 1008 (other statuses). A refused `Origin` closes with 4403 before the handshake.
+A handler that raises anything else closes the socket with code 1011. If `on_connect`, or a dependency of `on_connect`, raises `HTTPException`, the socket closes with 4401 (401), 4403 (403) or 1008 (other statuses). A refused `Origin` closes with 4403 before the handshake.
 
-Mistakes in the class are reported when it is defined: a handler that is not `async`, two handlers for one event, a handler with more than one parameter besides `self`.
+Mistakes in the class are reported when it is defined: a handler that is not `async`, two handlers for one event, a parameter that is neither a dependency nor the message data.
 
 > The list of connections lives in the memory of one process. With several workers a `broadcast` reaches only the clients connected to the same worker, and nothing is shared between them.
 
@@ -1722,6 +1743,8 @@ async def dashboard(self, user=require_role("supervisor", guard="worker")): ...
 Both dependencies also check `db_user.is_active` when the field exists — inactive users receive `401`.
 
 `guard` in `require_permission`/`require_role` selects which auth guard authenticates the request. The permission/role namespace is then resolved automatically from the returned model's auth config registration.
+
+> `require_permission` and `require_role` (`RequirePermission`, `RequireRole`) also work as `guards` and as parameters of the handlers of a [WebSocket controller](#websocket-controllers).
 
 ### Role and Permission models
 
