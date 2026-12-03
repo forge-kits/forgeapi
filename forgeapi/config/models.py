@@ -9,7 +9,8 @@ class ProjectConfig(BaseModel):
     description: str = ""
     #: URL prefix for every auto-discovered controller route and ``Core.include_router``.
     api_prefix: str = "/api/v1"
-    #: Verbose forgeapi logging. Set via env: ``"debug": env("APP_DEBUG", False)``.
+    #: Verbose forgeapi logging, and the dev dashboard at /dev when the server is started by `forgeapi runserver`.
+    #: Set via env: ``"debug": env("APP_DEBUG", False)``.
     #: Never enable in production.
     debug: bool = False
     #: Extra Provider classes to run after the built-in ones —

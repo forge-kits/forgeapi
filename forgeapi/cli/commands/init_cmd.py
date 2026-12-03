@@ -52,7 +52,7 @@ config = {
     "version": "0.1.0",
     "description": "",
     "api_prefix": "/api/v1",                 # URL prefix of every controller route
-    "debug": env("APP_DEBUG", False),        # verbose forgeapi logging, never in production
+    "debug": env("APP_DEBUG", False),        # verbose forgeapi logging and the /dev dashboard under `forgeapi runserver`, never in production
     "timezone": env("APP_TIMEZONE", "UTC"),  # IANA name (e.g. "Europe/Sofia"), used by the scheduler and the queue
     "providers": [],                         # extra forgeapi.foundation.Provider classes to run on startup
 

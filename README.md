@@ -29,6 +29,7 @@
    - [schema class var](#schema-class-var)
    - [Route decorator](#route-decorator)
    - [Auto-prefix and namespace](#auto-prefix-and-namespace)
+   - [WebSocket controllers](#websocket-controllers)
 9. [Schemas](#9-schemas)
    - [Pydantic in five minutes](#pydantic-in-five-minutes)
    - [Where they live](#where-they-live)
@@ -98,6 +99,12 @@
     - [Global setup for Claude Code](#global-setup-for-claude-code)
     - [Per-project setup](#per-project-setup)
     - [Available tools](#available-tools)
+27. [Dev dashboard](#27-dev-dashboard)
+    - [Turning it on](#turning-it-on)
+    - [Who can open it](#who-can-open-it)
+    - [Tabs](#tabs)
+    - [What it records](#what-it-records)
+    - [Limits](#limits)
 
 ---
 
@@ -780,6 +787,7 @@ Rules:
 @route.put("/{id}")
 @route.patch("/{id}")
 @route.delete("/{id}", status_code=204)
+@route.websocket("/ws")       # or @route.ws("/ws"), see WebSocket controllers below
 
 # explicit form — multiple methods
 @route("/", methods=["GET", "POST"])
@@ -802,6 +810,81 @@ Final URL = `api_prefix` + `controller.prefix` + `route path`
 ```bash
 forgeapi make:controller Post          # controllers/post_controller.py
 forgeapi make:controller AdminUser     # controllers/admin/user_controller.py
+```
+
+### WebSocket controllers
+
+`WebSocketController` is a controller for one WebSocket endpoint: authentication and guards before the handshake, JSON messages routed to `@event` handlers with validated data, and policies per message.
+
+```python
+from forgeapi import WebSocketController
+from forgeapi.auth import CurrentUser
+from forgeapi.websocket import event
+from pydantic import BaseModel
+
+
+class MessageIn(BaseModel):
+    text: str
+
+
+class ChatController(WebSocketController):
+    prefix = "/chat"          # the endpoint is {api_prefix}/chat/ws
+    auth = CurrentUser        # optional: the signed-in user is then self.user
+
+    async def on_connect(self) -> None:
+        await self.send("welcome", {"user": self.user.name})
+
+    @event("message")
+    async def message(self, data: MessageIn) -> None:
+        await self.authorize("send", Room)       # a refused policy comes back as an error message
+        await self.broadcast("message", {"user": self.user.name, "text": data.text})
+```
+
+One instance serves one connection, so `self.user` and `self.websocket` belong to that client. Messages are JSON in both directions: `{"type": "message", "data": {...}}`.
+
+| Class variable | Meaning |
+|---|---|
+| `path` | Path under `prefix`. Default `/ws` |
+| `auth` | An auth dependency: `CurrentUser`, `guard("admin").current_user()`. The user is `self.user`. A client without access gets HTTP 401 and the socket is never opened |
+| `guards` | As in any controller. They run before the handshake is accepted |
+| `allowed_origins` | List of allowed `Origin` values (`"*"` allows all). Default `None`: no check. Browsers always send `Origin`, so with cookie sessions this stops other sites from opening the socket as the user. A client that sends no `Origin` (not a browser) is let in |
+
+| Method | What it does |
+|---|---|
+| `@event("name")` | Marks the handler of the incoming event `name`. `async` only. At most one parameter besides `self`: the `data`, validated against its annotation (a Pydantic model, `dict`, `int`, ...) |
+| `on_connect()` | Runs once the handshake is accepted. Raise `HTTPException` or call `close()` to refuse |
+| `on_disconnect(code)` | Runs once when the connection ends, whoever ended it |
+| `send(name, data)` | Send an event to this client |
+| `broadcast(name, data, include_self=True)` | Send an event to every client of this controller class connected to this process |
+| `authorize(action, subject=None)` | `gate.authorize(self.user, action, subject)`: raises 403 when the policy denies |
+| `close(code=1000, reason=None)` | Close the connection |
+
+**Errors do not close the connection.** Bad JSON, a message without `type`, a binary frame, an unknown event, invalid data or a refused `authorize` come back as `{"type": "error", "data": {"code": "...", "detail": ...}}`:
+
+| `code` | When |
+|---|---|
+| `invalid_json` | The text is not JSON |
+| `invalid_message` | Not `{"type": "<event>", ...}`, or a binary frame |
+| `unknown_event` | No `@event` handler for that `type` |
+| `validation_error` | `data` does not fit the annotation. `detail` lists the errors |
+| `http_<status>` | A handler raised `HTTPException`, for example `http_403` from `authorize` |
+
+A handler that raises anything else closes the socket with code 1011. If `on_connect` raises `HTTPException`, the socket closes with 4401 (401), 4403 (403) or 1008 (other statuses). A refused `Origin` closes with 4403 before the handshake.
+
+Mistakes in the class are reported when it is defined: a handler that is not `async`, two handlers for one event, a handler with more than one parameter besides `self`.
+
+> The list of connections lives in the memory of one process. With several workers a `broadcast` reaches only the clients connected to the same worker, and nothing is shared between them.
+
+For a plain handler without any of this, use `@route.websocket("/ws")` (alias `@route.ws`) on a `Controller` method. `forgeapi routers` lists WebSocket routes as `WS`.
+
+Test it with Starlette's client:
+
+```python
+from starlette.testclient import TestClient
+
+with TestClient(app).websocket_connect("/api/v1/chat/ws") as ws:
+    ws.send_json({"type": "message", "data": {"text": "hi"}})
+    assert ws.receive_json()["type"] == "message"
 ```
 
 ---
@@ -2894,6 +2977,8 @@ forgeapi runserver --reload
 forgeapi runserver --port 9000 --host 0.0.0.0 --reload
 ```
 
+With `"debug": true` in `config/app.py`, `forgeapi runserver` also serves the [dev dashboard](#27-dev-dashboard) at `/dev`.
+
 #### Dev interface of `runserver`
 
 Runs everything the project needs in development as **separate processes** in one terminal, with a tab for each:
@@ -3006,7 +3091,7 @@ config = {
     "name": "my-app",
     "version": "0.1.0",
     "api_prefix": "/api/v1",                 # URL prefix of every controller route
-    "debug": env("APP_DEBUG", False),        # verbose forgeapi logging, never in production
+    "debug": env("APP_DEBUG", False),        # verbose forgeapi logging and the /dev dashboard under `forgeapi runserver`, never in production
     "timezone": env("APP_TIMEZONE", "UTC"),  # IANA name, the scheduler runs in this timezone (default: server local time)
     "providers": [],                         # extra Provider classes / dotted paths
 
@@ -3356,3 +3441,60 @@ async def test_user_is_saved(db):
 
     assert await User.filter(name="Ann").exists()
 ```
+
+---
+
+## 27. Dev dashboard
+
+A page the backend serves itself at `/dev`: what the app received, what it is made of, and what runs in the background. There is nothing to install and no build step.
+
+### Turning it on
+
+Both are needed:
+
+1. `"debug": env("APP_DEBUG", False)` in `config/app.py` is true (`APP_DEBUG=true` in `.env`).
+2. The server was started with `forgeapi runserver`. It marks the server process as a dev server (`FORGEAPI_DEV=1`).
+
+Then open `http://localhost:8000/dev`. A server started any other way (`uvicorn main:app`, gunicorn, a container) has no dashboard even with `"debug": true`, and none of its code is imported. A route of your own at `/dev` would hide it.
+
+### Who can open it
+
+Only this machine. The client address must be `127.0.0.1` or `::1` **and** the `Host` header must be `localhost`, `127.0.0.1` or `[::1]`, so a page on another site cannot reach it by DNS rebinding either. Anyone else gets `404`.
+
+**Nothing is hidden or masked.** The dashboard shows cookies, tokens, request bodies and SQL parameters as they are. That is why it is limited to development on localhost: never forward its port.
+
+### Tabs
+
+The menu is on the left. The **Filter** field narrows the open tab, **Clear list** empties the in-memory list of Requests, Broadcasts and Cache calls.
+
+| Tab | What it shows |
+|---|---|
+| **Requests** | The last 200 requests: method, path, status, time. A click opens, in collapsible sections, the request, its headers, body, the SQL queries (time and the `file:line` that ran them) and the log lines of that request |
+| **Routes** | Every route: method, URL, handler, access (`auth`, `permission: users:read`, `role: admin`), status, calls, average time. A click opens the description, file and line, the input (path, query, header, cookie and body parameters with type, default and rules, and the fields of the body schema), the output (status, response model and its fields, other declared responses), the dependencies and the last five requests of that route |
+| **Models** | Tortoise models, grouped by schema on PostgreSQL: table, fields, relations in words, primary key, mixins, `unique_together`, default order and the policy that guards the model. **Count rows** runs `COUNT(*)` only when you press it |
+| **Broadcasts** | Channels with their listeners (`file:line`) and the senders seen since start, and the events: data, where it was sent from, which listener received it, how long it ran and whether it failed. A channel nobody listens to is marked |
+| **Schedule** | The tasks of `schedule.py`: rule, next and last run, status. A click opens the function, the settings and the last error. A task the worker has not recorded yet is marked `not synced yet` |
+| **Queue** | Jobs by state (`pending`, `delayed`, `reserved`, `stuck`) and by queue, the jobs, and the failed jobs with the whole exception |
+| **Cache** | The driver, prefix and default TTL, the hit rate, the keys with their values and expiry (database or Redis driver), and the calls made to `Cache` (operation, key, hit or miss, time, where from) |
+
+Schedule, Queue and Cache read the tables of those features, so `forgeapi.scheduling.models`, `forgeapi.queue.models` and `forgeapi.cache.models` must be in `config/database.py` (the features need them anyway). The tab says so when a table is missing.
+
+### What it records
+
+When the dashboard is on, these are recorded in the memory of the web process: the last 200 requests, 200 broadcast events and 200 `Cache` calls. A restart, and so a reload, clears them.
+
+| Source | How |
+|---|---|
+| Requests | an ASGI middleware around the whole app |
+| SQL | the Tortoise database client, for each query of a request |
+| Log lines | a logging handler, for the request that is running |
+| Broadcasts | `BroadcastManager.emit` (any manager, also one your project builds itself) and the call of a listener by the Redis driver |
+| Cache | the methods of the `Cache` facade |
+
+### Limits
+
+- Only JSON and form bodies up to 64 KB are read (and passed on unchanged). Anything larger, multipart or streamed shows only its size.
+- WebSocket connections are not recorded as requests.
+- A broadcast delivery is seen only with the Redis driver. An event another process sent shows up as received from `another process`.
+- The scheduler and the queue worker run as their own processes under `forgeapi runserver`. The dashboard reads `schedule.py` itself to know the tasks, and takes the runs and jobs from the database.
+- The dashboard only reads. It does not retry jobs or run tasks.

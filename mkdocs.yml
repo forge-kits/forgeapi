@@ -77,4 +77,5 @@ nav:
   - "24. Configuration reference (config/)": 24-configuration-reference-config.md
   - "25. MCP Server": 25-mcp-server.md
   - "26. Testing": 26-testing.md
+  - "27. Dev dashboard": 27-dev-dashboard.md
   - Changelog: changelog.md

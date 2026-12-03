@@ -996,7 +996,7 @@ from forgeapi import env
 config = {
     "name": "my-api",
     "api_prefix": "/api/v1",            # URL prefix of every controller route
-    "debug": env("APP_DEBUG", False),   # verbose forgeapi logging — never in production
+    "debug": env("APP_DEBUG", False),   # verbose forgeapi logging and the /dev dashboard under `forgeapi runserver` - never in production
     "timezone": env("APP_TIMEZONE", "UTC"),  # IANA name; scheduler runs in this timezone (default: server local time)
     "providers": [],                    # extra Provider dotted paths
 
