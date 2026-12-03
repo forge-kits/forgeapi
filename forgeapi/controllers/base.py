@@ -1,8 +1,13 @@
 import functools
 import inspect
 import re
+from collections.abc import Awaitable, Callable
+from enum import Enum
+from typing import Any, ClassVar, TypeVar
 
 from fastapi import APIRouter
+
+F = TypeVar("F", bound=Callable[..., Any])
 
 
 def _pluralize(name: str) -> str:
@@ -27,41 +32,43 @@ class _Route:
         @route.websocket("/ws")        # or @route.ws("/ws")
     """
 
-    def __call__(self, path: str, methods: list[str], **kwargs):
-        def decorator(func):
-            func._route = {
-                "path": path,
-                "methods": [m.upper() for m in methods],
-                "kwargs": kwargs,
-                "websocket": False,
-            }
-            return func
-        return decorator
+    def __call__(self, path: str, methods: list[str], **kwargs: Any) -> Callable[[F], F]:
+        return self._mark(path, [m.upper() for m in methods], kwargs, websocket=False)
 
-    def get(self, path: str, **kwargs):    return self(path, ["GET"], **kwargs)
-    def post(self, path: str, **kwargs):   return self(path, ["POST"], **kwargs)
-    def put(self, path: str, **kwargs):    return self(path, ["PUT"], **kwargs)
-    def delete(self, path: str, **kwargs): return self(path, ["DELETE"], **kwargs)
-    def patch(self, path: str, **kwargs):  return self(path, ["PATCH"], **kwargs)
+    def get(self, path: str, **kwargs: Any) -> Callable[[F], F]:    return self(path, ["GET"], **kwargs)
+    def post(self, path: str, **kwargs: Any) -> Callable[[F], F]:   return self(path, ["POST"], **kwargs)
+    def put(self, path: str, **kwargs: Any) -> Callable[[F], F]:    return self(path, ["PUT"], **kwargs)
+    def delete(self, path: str, **kwargs: Any) -> Callable[[F], F]: return self(path, ["DELETE"], **kwargs)
+    def patch(self, path: str, **kwargs: Any) -> Callable[[F], F]:  return self(path, ["PATCH"], **kwargs)
 
-    def websocket(self, path: str, **kwargs):
-        def decorator(func):
-            func._route = {
-                "path": path,
-                "methods": None,
-                "kwargs": kwargs,
-                "websocket": True,
-            }
-            return func
-        return decorator
+    def websocket(self, path: str, **kwargs: Any) -> Callable[[F], F]:
+        return self._mark(path, None, kwargs, websocket=True)
 
     ws = websocket
+
+    @staticmethod
+    def _mark(
+        path: str,
+        methods: list[str] | None,
+        kwargs: dict[str, Any],
+        *,
+        websocket: bool,
+    ) -> Callable[[F], F]:
+        def decorator(func: F) -> F:
+            setattr(func, "_route", {
+                "path": path,
+                "methods": methods,
+                "kwargs": kwargs,
+                "websocket": websocket,
+            })
+            return func
+        return decorator
 
 
 route = _Route()
 
 
-def _make_endpoint(ctrl_cls, method_name: str):
+def _make_endpoint(ctrl_cls: "type[Controller]", method_name: str) -> Callable[..., Awaitable[Any]]:
     """Return a per-request factory so each request gets a fresh controller instance."""
     original_fn = getattr(ctrl_cls, method_name)
     sig = inspect.signature(original_fn)
@@ -69,10 +76,10 @@ def _make_endpoint(ctrl_cls, method_name: str):
     params = list(sig.parameters.values())[1:]
 
     @functools.wraps(original_fn)
-    async def _endpoint(**kwargs):
+    async def _endpoint(**kwargs: Any) -> Any:
         return await getattr(ctrl_cls(), method_name)(**kwargs)
 
-    _endpoint.__signature__ = sig.replace(parameters=params)
+    setattr(_endpoint, "__signature__", sig.replace(parameters=params))
     return _endpoint
 
 
@@ -95,11 +102,14 @@ class Controller:
 
     prefix: str = ""
     tags: list[str] | None = None
-    guards: list | None = None
-    schema: type | None = None
+    guards: list[Any] | None = None
+    schema: type[Any] | None = None
     web: bool = False
 
-    def __init_subclass__(cls, **kwargs):
+    router: ClassVar[APIRouter]
+    _registered: ClassVar[bool]
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
 
         if "prefix" not in cls.__dict__:
@@ -125,7 +135,7 @@ class Controller:
         from fastapi import Depends
         from typing import Annotated, get_args, get_origin
 
-        def _to_dep(g):
+        def _to_dep(g: Any) -> Any:
             if hasattr(g, "dependency"):
                 return g
             if get_origin(g) is Annotated:
@@ -136,10 +146,14 @@ class Controller:
 
         deps = [_to_dep(g) for g in cls.guards]
 
-        cls.router = APIRouter(prefix=cls.prefix, tags=cls.tags, dependencies=deps or None)
+        cls.router = APIRouter(
+            prefix=cls.prefix,
+            tags=list[str | Enum](cls.tags),  # APIRouter wants list[str | Enum], list is invariant
+            dependencies=deps or None,
+        )
         cls._registered = False
 
-    def __init__(self):
+    def __init__(self) -> None:
         cls = self.__class__
         if cls._registered:
             return
@@ -149,7 +163,7 @@ class Controller:
                 continue
             fn = getattr(cls, name)
             if callable(fn) and hasattr(fn, "_route"):
-                meta = fn._route
+                meta = getattr(fn, "_route")
                 kwargs = dict(meta["kwargs"])
 
                 if meta.get("websocket"):
