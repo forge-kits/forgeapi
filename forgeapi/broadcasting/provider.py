@@ -64,7 +64,6 @@ class BroadcastProvider(Provider):
 
         cfg = self.config.broadcast
         self._load_listeners(listeners_dir)
-        self._register_lifespan()
 
     # ------------------------------------------------------------------
 
@@ -90,17 +89,18 @@ class BroadcastProvider(Provider):
             except Exception:
                 pass
 
-    def _register_lifespan(self) -> None:
+    async def startup(self) -> None:
+        if not self.config.provided("broadcast"):
+            return
         from .facade import get
 
-        async def _startup() -> None:
-            await get().connect()
-            _log.info("BroadcastProvider: connected")
+        await get().connect()
+        _log.info("BroadcastProvider: connected")
 
-        async def _shutdown() -> None:
-            await get().disconnect()
-            _log.info("BroadcastProvider: disconnected")
+    async def shutdown(self) -> None:
+        if not self.config.provided("broadcast"):
+            return
+        from .facade import get
 
-        self.app.router.on_startup.append(_startup)
-        self.app.router.on_shutdown.append(_shutdown)
-        _log.debug("BroadcastProvider: lifespan hooks registered")
+        await get().disconnect()
+        _log.info("BroadcastProvider: disconnected")

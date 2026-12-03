@@ -24,6 +24,10 @@ class Provider:
       belongs here, so user modules see fully configured facades at
       import time.
 
+    * :meth:`startup` / :meth:`shutdown`: async, run when the server starts and stops.  Use them for what
+      must live as long as the server: a Redis client, a background worker, a connection.  Do not append
+      to ``app.router.on_startup``: FastAPI ignores those handlers as soon as the app has a ``lifespan``.
+
     Custom provider example::
 
         from forgeapi.foundation import Provider
@@ -34,6 +38,12 @@ class Provider:
 
             def boot(self) -> None:
                 load_tenants("database/models")
+
+            async def startup(self) -> None:
+                self.redis = await connect_redis()
+
+            async def shutdown(self) -> None:
+                await self.redis.aclose()
     """
 
     def __init__(self, app: "FastAPI", config: "KitConfig") -> None:
@@ -45,6 +55,22 @@ class Provider:
 
     def boot(self) -> None:
         """Run after all providers are registered. User-code imports go here."""
+
+    async def startup(self) -> None:
+        """Runs when the server starts: connect to Redis, start a worker, open a client.
+
+        ``Core`` calls the ``startup()`` of every provider in order, **then** the lifespan of your app
+        (the ``lifespan=`` of ``FastAPI(...)``, if you have one), so what a provider opens here is ready
+        when your lifespan runs.  It runs inside the event loop of the server.
+        """
+
+    async def shutdown(self) -> None:
+        """Runs when the server stops: close what ``startup()`` opened.
+
+        Called after the lifespan of your app has finished, in the reverse order of ``startup()``.
+        An error in one ``shutdown()`` is logged and does not stop the others.  Only providers whose
+        ``startup()`` completed are shut down.
+        """
 
 
 def import_string(dotted_path: str):

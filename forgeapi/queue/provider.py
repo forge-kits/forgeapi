@@ -32,6 +32,7 @@ class QueueProvider(Provider):
     """
 
     _task: asyncio.Task | None = None
+    _queue: str | None = None    # set by boot(): None when the worker runs as its own process
 
     def boot(self) -> None:
         from forgeapi.support.workers import workers_run_externally
@@ -41,31 +42,26 @@ class QueueProvider(Provider):
             _log.debug("QueueProvider: worker runs as a separate process, not starting it here")
             return
 
-        self._register_lifespan(cfg.queue)
+        self._queue = cfg.queue
 
     # ------------------------------------------------------------------
 
-    def _register_lifespan(self, queue_name: str) -> None:
-        provider = self
+    async def startup(self) -> None:
+        if self._queue is None:
+            return
+        from .queue import Queue
 
-        async def _startup() -> None:
-            from .queue import Queue
-            worker = Queue(name=queue_name)
-            provider._task = asyncio.create_task(
-                worker.work(), name=f"forgeapi:queue:{queue_name}"
-            )
-            _log.info("QueueProvider: worker started  queue=%s", queue_name)
+        worker = Queue(name=self._queue)
+        self._task = asyncio.create_task(worker.work(), name=f"forgeapi:queue:{self._queue}")
+        _log.info("QueueProvider: worker started  queue=%s", self._queue)
 
-        async def _shutdown() -> None:
-            if provider._task and not provider._task.done():
-                provider._task.cancel()
-                try:
-                    await provider._task
-                except asyncio.CancelledError:
-                    pass
-            provider._task = None
+    async def shutdown(self) -> None:
+        if self._task and not self._task.done():
+            self._task.cancel()
+            try:
+                await self._task
+            except asyncio.CancelledError:
+                pass
+        if self._task is not None:
+            self._task = None
             _log.info("QueueProvider: worker stopped")
-
-        self.app.router.on_startup.append(_startup)
-        self.app.router.on_shutdown.append(_shutdown)
-        _log.debug("QueueProvider: lifespan hooks registered")

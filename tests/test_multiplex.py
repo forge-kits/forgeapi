@@ -160,24 +160,48 @@ def test_external_workers_flag(monkeypatch, value, expected):
 
 
 def test_embedded_workers_are_not_started_when_external(monkeypatch, tmp_path):
-    from fastapi import FastAPI
+    import time
 
-    from forgeapi.queue.provider import QueueProvider
-    from forgeapi.scheduling.provider import SchedulerProvider
+    from fastapi import FastAPI
+    from starlette.testclient import TestClient
+
+    from forgeapi import Core
+    from forgeapi.queue.queue import Queue
+    from forgeapi.scheduling import Scheduler
 
     monkeypatch.chdir(tmp_path)
     (tmp_path / "schedule.py").write_text("from forgeapi import Scheduler\nscheduler = Scheduler()\n")
-    cfg = _cfg(provided={"queue", "scheduler"})
+    started = []
 
-    def hooks(provider_cls):
+    async def fake_queue_work(self):
+        started.append("queue")
+        await asyncio.sleep(3600)
+
+    async def fake_scheduler_run(self):
+        started.append("scheduler")
+        await asyncio.sleep(3600)
+
+    monkeypatch.setattr(Queue, "work", fake_queue_work)
+    monkeypatch.setattr(Scheduler, "run", fake_scheduler_run)
+
+    def workers_started():
+        started.clear()
         app = FastAPI()
-        provider_cls(app, cfg).boot()
-        return len(app.router.on_startup)
+
+        @app.get("/ping")
+        async def ping():
+            return {}
+
+        Core(app, config=_cfg(provided={"queue", "scheduler"}))
+        with TestClient(app) as client:
+            client.get("/ping")           # lets the event loop run the tasks the providers started
+            time.sleep(0.1)
+        return sorted(started)
 
     monkeypatch.delenv(EXTERNAL_WORKERS_ENV, raising=False)
-    assert hooks(QueueProvider) == 1 and hooks(SchedulerProvider) == 1
+    assert workers_started() == ["queue", "scheduler"]
     monkeypatch.setenv(EXTERNAL_WORKERS_ENV, "1")
-    assert hooks(QueueProvider) == 0 and hooks(SchedulerProvider) == 0
+    assert workers_started() == []
 
 
 def test_schedule_command_reads_the_file_from_the_scheduler_config(tmp_path, monkeypatch):

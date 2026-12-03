@@ -1,3 +1,6 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 
 from .config import KitConfig, load_config
@@ -70,6 +73,42 @@ class Core:
             p.register()
         for p in self._providers:
             p.boot()
+        self._install_lifespan()
+
+    # ── Lifespan ──────────────────────────────────────────────────────────────
+
+    def _install_lifespan(self) -> None:
+        """Run the ``startup()`` and ``shutdown()`` of the providers around the lifespan the app already has.
+
+        Start: the ``startup()`` of the providers in order, then the lifespan of the app up to its ``yield``.
+        Stop: the lifespan of the app after its ``yield``, then the ``shutdown()`` of the providers in reverse
+        order.  The app's own lifespan is whatever ``FastAPI(lifespan=...)`` set, or FastAPI's default one,
+        which still runs handlers added to ``app.router.on_startup`` / ``on_shutdown``.
+        """
+        providers = [p for p in self._providers
+                     if type(p).startup is not Provider.startup or type(p).shutdown is not Provider.shutdown]
+        if not providers:
+            return
+        router = self._app.router
+        original = router.lifespan_context
+
+        @asynccontextmanager
+        async def lifespan(app: FastAPI) -> AsyncIterator:
+            started: list[Provider] = []
+            try:
+                for provider in providers:
+                    await provider.startup()
+                    started.append(provider)
+                async with original(app) as state:
+                    yield state
+            finally:
+                for provider in reversed(started):
+                    try:
+                        await provider.shutdown()
+                    except Exception as exc:        # one provider failing to stop must not leave the others running
+                        _log.error("%s.shutdown() failed: %s", type(provider).__name__, exc, exc_info=exc)
+
+        router.lifespan_context = lifespan
 
     # ── Provider selection ────────────────────────────────────────────────────
 

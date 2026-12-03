@@ -33,6 +33,8 @@ class SchedulerProvider(Provider):
     """
 
     _task: asyncio.Task | None = None
+    _scheduler = None            # set by boot(): None when the scheduler runs as its own process
+    _label: str = ""
 
     def boot(self) -> None:
         from forgeapi.support.workers import workers_run_externally
@@ -54,7 +56,8 @@ class SchedulerProvider(Provider):
         if scheduler is None:
             return
 
-        self._register_lifespan(scheduler, cfg.schedule)
+        self._scheduler = scheduler
+        self._label = cfg.schedule
 
     # ------------------------------------------------------------------
 
@@ -80,25 +83,19 @@ class SchedulerProvider(Provider):
             return None
         return scheduler
 
-    def _register_lifespan(self, scheduler, schedule_label: str) -> None:
-        provider = self
+    async def startup(self) -> None:
+        if self._scheduler is None:
+            return
+        self._task = asyncio.create_task(self._scheduler.run(), name="forgeapi:scheduler")
+        _log.info("SchedulerProvider: started  schedule=%s", self._label)
 
-        async def _startup() -> None:
-            provider._task = asyncio.create_task(
-                scheduler.run(), name="forgeapi:scheduler"
-            )
-            _log.info("SchedulerProvider: started  schedule=%s", schedule_label)
-
-        async def _shutdown() -> None:
-            if provider._task and not provider._task.done():
-                provider._task.cancel()
-                try:
-                    await provider._task
-                except asyncio.CancelledError:
-                    pass
-            provider._task = None
+    async def shutdown(self) -> None:
+        if self._task and not self._task.done():
+            self._task.cancel()
+            try:
+                await self._task
+            except asyncio.CancelledError:
+                pass
+        if self._task is not None:
+            self._task = None
             _log.info("SchedulerProvider: stopped")
-
-        self.app.router.on_startup.append(_startup)
-        self.app.router.on_shutdown.append(_shutdown)
-        _log.debug("SchedulerProvider: lifespan hooks registered")

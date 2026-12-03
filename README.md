@@ -212,7 +212,9 @@ register_tortoise(app, config=TORTOISE_ORM, generate_schemas=False, add_exceptio
 convention over configuration. `Core` is a thin orchestrator: each module
 ships a `Provider` with a `register()` phase (module wiring) and a `boot()`
 phase (user-code discovery); `Core` collects them, runs all `register()`s,
-then all `boot()`s.
+then all `boot()`s. A provider can also open and close what must live as long
+as the server with `startup()` and `shutdown()` (see
+[Startup and shutdown](#startup-and-shutdown)).
 
 ```python
 from forgeapi import Core
@@ -251,9 +253,37 @@ config = {"providers": ["app.providers.MetricsProvider"]}
 from forgeapi import Provider
 
 class MetricsProvider(Provider):
-    def register(self) -> None: ...   # module wiring — must not import user code
-    def boot(self) -> None: ...       # runs after all register()s
+    def register(self) -> None: ...            # module wiring — must not import user code
+    def boot(self) -> None: ...                # runs after all register()s
+    async def startup(self) -> None: ...       # when the server starts: open a client, start a worker
+    async def shutdown(self) -> None: ...      # when it stops: close what startup() opened
 ```
+
+### Startup and shutdown
+
+`startup()` and `shutdown()` are `async` and run when the server starts and stops. Use them for what must live as long as the server: a Redis client, a connection, a background worker. The built-in providers do the same: Broadcasting connects, the Scheduler and the Queue start their worker.
+
+`Core` runs them around the lifespan your app already has, whether that is `FastAPI(lifespan=...)` or none:
+
+| | Order |
+|---|---|
+| Start | `startup()` of the providers, in the order `Core` collected them (the built-in ones, then yours from `providers`), then your lifespan up to its `yield` |
+| Stop | your lifespan after its `yield`, then `shutdown()` of the providers in reverse order |
+
+So a client created in a provider's `startup()` is ready when your lifespan runs. An error in one `shutdown()` is logged and does not stop the others. If a `startup()` fails, the providers that already started are shut down and the server does not start.
+
+```python
+class RedisProvider(Provider):
+    async def startup(self) -> None:
+        self.client = await from_url(os.environ["REDIS_URL"], decode_responses=True)
+
+    async def shutdown(self) -> None:
+        await self.client.aclose()
+```
+
+Do not add handlers to `app.router.on_startup` or `on_shutdown`: FastAPI ignores them as soon as the app has a `lifespan`, so a provider that does this never starts for such an app. (Without a `lifespan` they still run, so an older third-party provider keeps working in that case.)
+
+Call `Core(app)` before `register_tortoise(...)`, the order `forgeapi init` writes in `main.py`. Then the database is ready when the providers start, which a worker of the Scheduler or the Queue needs.
 
 ### Accessing after setup
 
