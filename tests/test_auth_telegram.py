@@ -5,7 +5,7 @@ import time
 from urllib.parse import urlencode
 
 import pytest
-from starlette.requests import Request
+from starlette.requests import HTTPConnection, Request
 
 from forgeapi.auth.strategies.telegram import TelegramStrategy
 from forgeapi.exceptions import TokenExpiredError, TokenInvalidError
@@ -125,4 +125,38 @@ async def test_authenticate_tma_header(strategy):
 async def test_authenticate_no_header(strategy):
     request = _make_request([])
     user = await strategy.authenticate(request)
+    assert user is None
+
+
+def _make_connection(scope_type: str, init_data: str | None) -> HTTPConnection:
+    # init_data is itself a URL-encoded string, so it is encoded once more to sit in a query value
+    query = urlencode({"init_data": init_data}) if init_data is not None else ""
+    return HTTPConnection({
+        "type": scope_type,
+        "path": "/",
+        "query_string": query.encode(),
+        "headers": [],
+    })
+
+
+async def test_authenticate_websocket_query(strategy):
+    # arrange: a WebSocket handshake with init_data in the query and no headers
+    connection = _make_connection("websocket", _make_init_data(USER))
+    # act
+    user = await strategy.authenticate(connection)
+    # assert: the browser case works
+    assert user == 123456
+
+
+async def test_authenticate_websocket_without_query_is_anonymous(strategy):
+    connection = _make_connection("websocket", None)
+    assert await strategy.authenticate(connection) is None
+
+
+async def test_authenticate_http_ignores_query(strategy):
+    # arrange: valid init_data, but in the query of a plain HTTP request
+    connection = _make_connection("http", _make_init_data(USER))
+    # act
+    user = await strategy.authenticate(connection)
+    # assert: the query is not accepted over HTTP, only headers are
     assert user is None

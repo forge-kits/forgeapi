@@ -19,10 +19,13 @@ class TelegramStrategy(AuthStrategy):
     """Telegram WebApp ``initData`` authentication strategy.
 
     Validates the HMAC-SHA256 signature of the ``initData`` string that
-    Telegram injects into every Mini App.  Accepts the data from two sources:
+    Telegram injects into every Mini App.  Accepts the data from three sources:
 
     * ``X-Telegram-Init-Data`` request header (preferred)
     * ``Authorization: tma <init_data>`` header
+    * ``?init_data=<init_data>`` query parameter, **WebSocket handshakes only**: a browser's
+      ``new WebSocket(url)`` cannot set headers.  The query string may end up in access logs,
+      so keep ``max_age_seconds`` reasonable.
 
     Args:
         bot_token: Your Telegram bot token (``123456:ABC-...``).  Used to
@@ -188,20 +191,21 @@ class TelegramStrategy(AuthStrategy):
         return {**user_data, "auth_date": auth_date}
 
     async def authenticate(self, request: HTTPConnection) -> Optional[int]:
-        """Validate Telegram init data from the request headers.
+        """Validate Telegram init data from the request headers (or, on a WebSocket, the query).
 
         Args:
-            request: Incoming FastAPI/Starlette request.
+            request: Incoming FastAPI/Starlette request or WebSocket handshake.
 
         Returns:
-            The Telegram user id on success, ``None`` if no Telegram header
+            The Telegram user id on success, ``None`` if no Telegram init data
             is present.
         """
         init_data = self._extract(request)
         if not init_data:
             _log.debug(
-                "Telegram auth: no init data found in headers "
-                "(expected X-Telegram-Init-Data or Authorization: tma ...)"
+                "Telegram auth: no init data found "
+                "(expected X-Telegram-Init-Data, Authorization: tma ..., "
+                "or ?init_data=... on a WebSocket)"
             )
             return None
 
@@ -214,4 +218,8 @@ class TelegramStrategy(AuthStrategy):
         auth = request.headers.get("Authorization", "")
         if auth.lower().startswith("tma "):
             return auth[4:].strip()
+        # A browser WebSocket cannot set headers, so the handshake carries it in the query.
+        # Plain HTTP requests do not get this: they have headers, and a URL leaks more.
+        if request.scope["type"] == "websocket":
+            return request.query_params.get("init_data") or None
         return None
