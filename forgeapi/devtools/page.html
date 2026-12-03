@@ -1,0 +1,882 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ForgeAPI</title>
+<style>
+  :root {
+    --bg: #000; --panel: #0a0a0a; --line: #2b2b2b; --text: #ededed; --muted: #8a8a8a;
+    --accent: #5b8cff; --ok: #3ecf8e; --warn: #f5a524; --err: #f5547d; --art-dim: #3d3d3d;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #f6f7f9; --panel: #fff; --line: #e3e6ec; --text: #1b1f27; --muted: #667085;
+            --accent: #3b5bdb; --ok: #0f9d63; --warn: #b7791f; --err: #d12a53; --art-dim: #c3c7d0; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, sans-serif; }
+  .app { display: flex; min-height: 100vh; }
+  .content { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  /* sidebar, in the manner of shadcn: brand, search, a labelled group of menu items, a footer */
+  .sidebar { flex: 0 0 232px; position: sticky; top: 0; height: 100vh; overflow-y: auto; display: flex; flex-direction: column;
+             gap: 12px; padding: 14px 10px; background: var(--panel); border-right: 1px solid var(--line); }
+  .sb-brand { padding: 2px 8px 6px; }
+  .sb-brand h1 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -.01em; }
+  .sb-brand div { font-size: 12px; }
+  .sidebar nav { display: flex; flex-direction: column; gap: 2px; }
+  .sb-label { padding: 6px 8px; font-size: 12px; font-weight: 500; color: var(--muted); }
+  .sidebar nav .sb-label:not(:first-child) { margin-top: 10px; }
+  .sidebar nav button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 8px; border: 0; background: none;
+                        color: var(--muted); font: inherit; text-align: left; cursor: pointer; }
+  .sidebar nav button:hover { color: var(--text); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .sidebar nav button[aria-selected="true"] { color: var(--text); font-weight: 500; background: color-mix(in srgb, var(--accent) 16%, transparent); }
+  .sidebar nav button:focus-visible, .btn:focus-visible, input[type="search"]:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+  .icon { flex: 0 0 16px; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .sb-foot { margin-top: auto; padding: 0 2px; }
+  .sb-foot .btn { width: 100%; }
+  /* the banner: the name drawn with repeated words, on a field of small symbols (see drawBanner) */
+  .banner { background: var(--bg); border-top: 1px solid var(--line); overflow: hidden; margin-top: 24px; }
+  #art { width: fit-content; margin: 0 auto; padding: 14px 0; border: 0; background: none; overflow: visible;
+         font: 11px/13px var(--mono); white-space: pre; color: var(--art-dim); }
+  #art .fg { color: var(--text); }
+  #art .ed { color: var(--muted); }
+  .btn { background: none; border: 1px solid var(--line); color: var(--text); padding: 5px 12px; cursor: pointer; font: inherit; }
+  .btn:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  input[type="search"] { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line);
+                         padding: 6px 10px; font: inherit; }
+  main { flex: 1; width: 100%; padding: 16px; max-width: 1400px; margin: 0 auto; }
+  table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); }
+  th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  tr:last-child td { border-bottom: 0; }
+  tbody tr.row { cursor: pointer; }
+  tbody tr.row:hover, tbody tr.sel { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  .mono { font-family: var(--mono); font-size: 13px; }
+  .muted { color: var(--muted); }
+  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .badge { display: inline-block; padding: 0 7px; white-space: nowrap; font: 600 12px var(--mono);
+           border: 1px solid var(--line); margin-right: 4px; }
+  .ok { color: var(--ok); } .warn { color: var(--warn); } .err { color: var(--err); }
+  .panel { background: var(--panel); border: 1px solid var(--line); padding: 12px 16px; margin-top: 16px; }
+  .panel h3 { margin: 0 0 8px; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  pre { margin: 0; padding: 8px 10px; background: var(--bg); border: 1px solid var(--line);
+        overflow: auto; font: 13px/1.4 var(--mono); white-space: pre-wrap; word-break: break-word; }
+  .item { padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .item:last-child { border-bottom: 0; }
+  .kv { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 2px 12px; }
+  .kv > div { overflow-wrap: anywhere; }
+  .kv div:nth-child(odd) { color: var(--muted); }
+  details { background: var(--panel); border: 1px solid var(--line); margin-bottom: 8px; }
+  details > summary { padding: 8px 14px; cursor: pointer; font-weight: 600; }
+  details > table, details > .scroll table { border: 0; border-top: 1px solid var(--line); }
+  details > summary .muted { font-weight: 400; margin-left: 6px; }
+  details .card { padding: 12px 16px; border-top: 1px solid var(--line); }
+  a { color: var(--accent); }
+  .pagehead { margin-bottom: 12px; }
+  .pagehead h2 { margin: 0 0 2px; font-size: 18px; }
+  .scroll { overflow-x: auto; }
+  .scrollblock { max-height: 72vh; overflow: auto; border: 1px solid var(--line); }
+  .scrollblock table { border: 0; }
+  /* column widths come from <colgroup>, so the content of an opened row cannot stretch the table */
+  table.fixed { table-layout: fixed; }
+  table.fixed td { overflow-wrap: anywhere; }
+  .scrollblock thead th { position: sticky; top: 0; z-index: 1; background: var(--panel); box-shadow: 0 1px 0 var(--line); }
+  .tag { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; margin-right: 2px; }
+  .param { color: var(--accent); }
+  .gap { margin-top: 10px; }
+  .badge.m-GET { color: var(--ok); border-color: var(--ok); }
+  .badge.m-POST { color: var(--accent); border-color: var(--accent); }
+  .badge.m-PUT, .badge.m-PATCH { color: var(--warn); border-color: var(--warn); }
+  .badge.m-DELETE { color: var(--err); border-color: var(--err); }
+  .badge.m-WS { color: #b48cff; border-color: #b48cff; }
+  .badge.locked { color: var(--accent); border-color: var(--accent); }
+  .badge.open { color: var(--muted); }
+  tr.rdetail > td { background: var(--panel); padding: 0; }
+  .rd { padding: 12px 16px; min-width: 0; overflow-wrap: anywhere; }
+  .rd pre { max-height: 280px; overflow: auto; overflow-wrap: anywhere; }
+  .rd-section { margin-top: 14px; }
+  .rd details.fold { background: none; border: 0; margin: 12px 0 0; }
+  .rd details.fold > summary { padding: 2px 0; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .rd details.fold > summary:hover { color: var(--text); }
+  .rd details.fold[open] > summary { margin-bottom: 6px; }
+  .rd-section h4 { margin: 0 0 6px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  table.inner { background: var(--bg); margin: 4px 0 8px; }
+  pre.doc { margin: 8px 0 0; }
+  .schemahead { margin: 18px 0 8px; font-size: 14px; }
+  .rels { margin-top: 12px; }
+  .rels h3 { margin: 0 0 6px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .rels div { padding: 2px 0; }
+  .count { margin-top: 12px; display: flex; align-items: center; gap: 8px; }
+  .empty { text-align: center; color: var(--muted); padding: 32px; }
+  @media (max-width: 760px) {
+    .kv { grid-template-columns: 1fr; }
+    .app { flex-direction: column; }
+    .sidebar { flex: none; position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+    .sidebar nav { flex-direction: row; flex-wrap: wrap; }
+    .sidebar nav button { width: auto; }
+    .sb-label { display: none; }
+    .sb-foot { margin-top: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="sb-brand">
+      <h1>ForgeAPI</h1>
+      <div class="muted">dev tools</div>
+    </div>
+    <input type="search" id="filter" placeholder="Search…" aria-label="Search">
+    <nav role="tablist" aria-label="Sections">
+      <div class="sb-label">Inspect</div>
+      <button role="tab" data-view="requests" aria-selected="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg><span>Requests</span></button>
+      <button role="tab" data-view="routes" aria-selected="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg><span>Routes</span></button>
+      <button role="tab" data-view="models" aria-selected="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg><span>Models</span></button>
+      <button role="tab" data-view="broadcasts" aria-selected="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg><span>Broadcasts</span></button>
+      <div class="sb-label">Background</div>
+      <button role="tab" data-view="schedule" aria-selected="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg><span>Schedule</span></button>
+      <button role="tab" data-view="queue" aria-selected="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 10 5-10 5L2 7z"/><path d="m2 12 10 5 10-5"/><path d="m2 17 10 5 10-5"/></svg><span>Queue</span></button>
+      <button role="tab" data-view="cache" aria-selected="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></svg><span>Cache</span></button>
+    </nav>
+    <div class="sb-foot"><button class="btn" id="clear">Clear list</button></div>
+  </aside>
+  <div class="content">
+    <main id="main"></main>
+    <footer class="banner" aria-hidden="true"><pre id="art"></pre></footer>
+  </div>
+</div>
+
+<script>
+// Everything shown comes from requests, SQL and logs, so it is put in the page as text only (never as HTML).
+const base = location.pathname.replace(/\/$/, '');
+const main = document.getElementById('main');
+const filterInput = document.getElementById('filter');
+let view = 'requests', listSignature = '';
+
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k === 'class') el.className = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v);
+  }
+  for (const kid of kids.flat(Infinity)) {
+    if (kid === null || kid === undefined || kid === false) continue;
+    el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  }
+  return el;
+}
+
+async function api(path, options) {
+  const res = await fetch(base + '/api/' + path, options);
+  if (!res.ok) throw new Error(res.status === 404 ? 'Not found' : 'HTTP ' + res.status);
+  return res.json();
+}
+
+const fmtMs = ms => ms === null || ms === undefined ? '' : (ms < 10 ? ms.toFixed(2) : ms.toFixed(1)) + ' ms';
+const statusClass = s => s >= 500 ? 'err' : s >= 400 ? 'warn' : s >= 300 ? 'muted' : 'ok';
+const slowClass = (ms, limit) => ms >= limit ? 'warn' : '';
+const matches = (text, q) => !q || text.toLowerCase().includes(q.toLowerCase());
+// Replace the children of `el`.  Arrays are flattened and null/false are skipped, as in h().
+const put = (el, ...nodes) => el.replaceChildren(...nodes.flat(Infinity).filter(n => n !== null && n !== undefined && n !== false));
+const show = (...nodes) => put(main, ...nodes);
+const failed = (name, e) => { if (view === name) show(h('div', { class: 'empty' }, 'Could not load: ' + e.message)); };
+
+/* ---------- Requests ---------- */
+
+let requestRows = [];
+const openRequests = new Set();                            // requests whose details are expanded
+const requestDetails = new Map();                          // id -> details, loaded when first opened
+
+function kv(pairs) {
+  return h('div', { class: 'kv' }, pairs.map(([k, v]) => [h('div', {}, k), h('div', { class: 'mono' }, v)]));
+}
+
+const foldState = new Map();                               // "<request>:<section>" -> open, kept when the list redraws
+
+function fold(id, key, title, openByDefault, ...body) {   // a section of an opened request that can be collapsed
+  const k = id + ':' + key;
+  const open = foldState.has(k) ? foldState.get(k) : openByDefault;
+  return h('details', { class: 'fold', ...(open ? { open: '' } : {}), ontoggle: e => foldState.set(k, e.target.open) },
+           h('summary', {}, title), ...body);
+}
+
+function requestDetail(r) {
+  if (r.error) return h('div', { class: 'rd err' }, 'Could not load: ' + r.error);
+  const url = r.path + (r.query_string ? '?' + r.query_string : '');
+  const headers = Object.entries(r.headers);
+  return h('div', { class: 'rd' },
+    fold(r.id, 'request', 'Request', true,
+         kv([['URL', r.method + ' ' + url], ['Status', r.status], ['Time taken', fmtMs(r.duration_ms)], ['Client', r.client || ''], ['At', r.timestamp]])),
+    fold(r.id, 'headers', 'Headers (' + headers.length + ')', false, kv(headers)),
+    r.payload === null ? null
+      : fold(r.id, 'body', 'Body', true, h('pre', {}, typeof r.payload === 'string' ? r.payload : JSON.stringify(r.payload, null, 2))),
+    fold(r.id, 'sql', 'SQL (' + r.queries.length + ')', r.queries.length > 0,
+         r.queries.length === 0 ? h('div', { class: 'muted' }, 'No queries.')
+           : r.queries.map(q => h('div', { class: 'item' },
+               h('div', {}, h('span', { class: 'badge ' + slowClass(q.duration_ms, 100) }, fmtMs(q.duration_ms)),
+                 h('span', { class: 'muted mono' }, q.location)),
+               h('pre', {}, q.sql),
+               q.params === null ? null : h('pre', { class: 'muted' }, JSON.stringify(q.params))))),
+    fold(r.id, 'logs', 'Logs (' + r.logs.length + ')', r.logs.length > 0,
+         r.logs.length === 0 ? h('div', { class: 'muted' }, 'No log lines.')
+           : r.logs.map(l => h('div', { class: 'item mono' },
+               h('span', { class: 'badge ' + (/ERROR|CRITICAL/.test(l.level) ? 'err' : l.level === 'WARNING' ? 'warn' : '') }, l.level),
+               h('span', { class: 'muted' }, l.time + ' ' + l.logger + '  '), l.message))));
+}
+
+async function loadRequestDetail(id) {
+  if (requestDetails.has(id)) return;
+  try { requestDetails.set(id, await api('requests/' + encodeURIComponent(id))); }
+  catch (e) { requestDetails.set(id, { error: e.message }); }
+  renderRequests();
+}
+
+function toggleRequest(id) {
+  if (openRequests.has(id)) openRequests.delete(id); else openRequests.add(id);
+  renderRequests();
+  if (openRequests.has(id)) loadRequestDetail(id);
+}
+
+function requestRow(r) {
+  const open = openRequests.has(r.id);
+  const row = h('tr', { class: 'row' + (open ? ' sel' : ''), 'data-id': r.id, onclick: () => toggleRequest(r.id) },
+    h('td', { class: 'muted' }, new Date(r.timestamp).toLocaleTimeString()),
+    h('td', {}, h('span', { class: 'badge' }, r.method)),
+    h('td', { class: 'mono' }, r.path),
+    h('td', { class: 'num ' + statusClass(r.status) }, r.status),
+    h('td', { class: 'num ' + slowClass(r.duration_ms, 500) }, fmtMs(r.duration_ms)),
+    h('td', { class: 'num' }, r.queries ? r.queries + ' · ' + fmtMs(r.queries_ms) : '-'),
+    h('td', { class: 'num' }, r.logs || '-'));
+  if (!open) return row;
+  const detail = requestDetails.get(r.id);
+  return [row, h('tr', { class: 'rdetail' }, h('td', { colspan: '7' }, detail ? requestDetail(detail) : h('div', { class: 'rd muted' }, 'Loading…')))];
+}
+
+function renderRequests() {
+  if (view !== 'requests') return;
+  const q = filterInput.value;
+  const rows = requestRows.filter(r => matches(r.method + ' ' + r.path + ' ' + r.status, q));
+  const before = main.querySelector('.scrollblock');
+  const scrolled = before ? before.scrollTop : 0;           // keep the place when a row opens or the list refreshes
+  show(h('div', { class: 'pagehead' }, h('h2', {}, 'Requests')),
+    rows.length === 0 ? h('div', { class: 'empty' }, 'No requests yet. Call your API and they appear here.')
+      : h('div', { class: 'scrollblock' }, h('table', { class: 'fixed' },
+          h('colgroup', {}, ['110px', '116px', '', '80px', '110px', '120px', '70px'].map(w => h('col', w ? { style: 'width:' + w } : {}))),
+          h('thead', {}, h('tr', {}, ['Time', 'Method', 'Path', 'Status', 'Time taken', 'SQL', 'Logs']
+            .map((t, i) => h('th', { class: i >= 3 ? 'num' : '' }, t)))),
+          h('tbody', {}, rows.map(requestRow)))));
+  const block = main.querySelector('.scrollblock');
+  if (block) block.scrollTop = scrolled;
+}
+
+async function loadRequests(force) {
+  let rows;
+  try { rows = await api('requests'); } catch (e) { return failed('requests', e); }
+  if (view !== 'requests') return;
+  const signature = rows.map(r => r.id).join();
+  if (!force && signature === listSignature) return;       // nothing new: do not redraw
+  listSignature = signature;
+  requestRows = rows;
+  renderRequests();
+  openRequests.forEach(id => loadRequestDetail(id));
+}
+
+/* ---------- Shared pieces ---------- */
+
+const scroll = table => h('div', { class: 'scroll' }, table);
+const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many || one + 's');
+const typed = x => x.name + (x.type ? ': ' + x.type : '');
+
+/* ---------- Routes ---------- */
+
+let routeRows = [];
+const openRoutes = new Set();                              // routes whose details are expanded
+const routeKey = r => r.methods.join(',') + ' ' + r.path;
+
+function pathNode(path) {                                  // {params} stand out
+  return h('span', { class: 'mono' }, path.split(/(\{[^}]+\})/).map(part => /^\{.*\}$/.test(part) ? h('span', { class: 'param' }, part) : part));
+}
+
+function accessNode(r) {
+  return [h('span', { class: 'badge ' + (r.auth ? 'locked' : 'open') }, r.auth ? 'auth' : 'open'),
+          ...r.dependencies.filter(d => /^(permission|role): /.test(d)).map(d => h('div', { class: 'muted mono' }, d))];
+}
+
+function paramTable(rows) {                                // parameters of a route or fields of a schema
+  return scroll(h('table', { class: 'inner' },
+    h('thead', {}, h('tr', {}, ['Name', 'Type', 'Required', 'Default', 'Rules', 'Description'].map(t => h('th', {}, t)))),
+    h('tbody', {}, rows.map(p => h('tr', {},
+      h('td', { class: 'mono' }, p.name), h('td', { class: 'muted mono' }, p.type), h('td', {}, p.required ? 'yes' : 'no'),
+      h('td', { class: 'mono' }, p.default === null || p.default === undefined ? '' : p.default),
+      h('td', { class: 'mono' }, (p.rules || []).join(' · ')), h('td', {}, p.description || ''))))));
+}
+
+const detailSection = (title, ...body) => h('div', { class: 'rd-section' }, h('h4', {}, title), ...body);
+
+function inputSection(r) {
+  const p = r.params || {};
+  const groups = [['path', p.path], ['query', p.query], ['header', p.headers], ['cookie', p.cookies]].filter(([, rows]) => rows && rows.length);
+  const body = p.body || [];
+  if (!groups.length && !body.length) return detailSection('Input', h('span', { class: 'muted' }, 'none'));
+  return detailSection('Input',
+    groups.map(([kind, rows]) => [h('div', {}, h('span', { class: 'tag' }, kind)), paramTable(rows)]),
+    body.map(b => [h('div', {}, h('span', { class: 'tag' }, 'body'), ' ', h('span', { class: 'mono' }, b.name + ': ' + b.type)),
+                   b.schema && b.schema.fields.length ? paramTable(b.schema.fields) : null]));
+}
+
+function outputSection(r) {
+  if (r.methods.includes('WS')) return detailSection('Output', h('span', { class: 'muted' }, 'JSON messages over the socket'));
+  const schema = r.response_schema;
+  return detailSection('Output',
+    h('div', {}, h('span', { class: 'mono ' + (r.status_code >= 400 ? 'warn' : 'ok') }, String(r.status_code || 200)), ' ',
+      r.response ? h('span', { class: 'mono' }, schema && schema.many ? 'list of ' + schema.name : r.response) : h('span', { class: 'muted' }, 'no response model')),
+    schema && schema.fields.length ? paramTable(schema.fields) : null,
+    r.responses.length ? h('div', { class: 'muted' }, 'Also declared: ' + r.responses.map(x => x.status + (x.description ? ' ' + x.description : '')).join(', ')) : null);
+}
+
+function accessSection(r) {
+  return detailSection('Access', h('div', {}, r.auth ? 'Needs a signed-in user.' : 'No auth required.'),
+    r.dependencies.length ? [h('div', { class: 'tag gap' }, 'dependencies'), r.dependencies.map(d => h('div', { class: 'mono' }, d))] : null);
+}
+
+function usageSection(r) {
+  if (!r.calls) return detailSection('Usage', h('span', { class: 'muted' }, r.methods.includes('WS') ? 'WebSocket connections are not recorded.' : 'No requests recorded yet.'));
+  return detailSection('Usage',
+    h('div', {}, plural(r.calls, 'call') + ' · ' + plural(r.errors, 'error') + ' · average ' + fmtMs(r.avg_ms) + ' · slowest ' + fmtMs(r.max_ms) + ' · last status ' + r.last_status),
+    scroll(h('table', { class: 'inner' }, h('tbody', {}, r.recent.map(x => h('tr', {},
+      h('td', { class: 'muted' }, new Date(x.timestamp).toLocaleTimeString()), h('td', { class: 'mono' }, x.method + ' ' + x.path),
+      h('td', { class: statusClass(x.status) }, x.status), h('td', { class: 'num' }, fmtMs(x.duration_ms))))))));
+}
+
+function routeDetail(r) {
+  const where = r.file ? r.file + (r.line ? ':' + r.line : '') : '';
+  return h('div', { class: 'rd' },
+    h('div', { class: 'mono' }, (r.controller ? r.controller + '.' : '') + r.handler,
+      where ? h('span', { class: 'muted' }, '   ' + where) : null, r.deprecated ? [' ', h('span', { class: 'badge warn' }, 'deprecated')] : null),
+    r.tags.length ? h('div', { class: 'muted' }, 'tags: ' + r.tags.join(', ')) : null,
+    r.description ? h('pre', { class: 'doc' }, r.description) : null,
+    inputSection(r), outputSection(r), accessSection(r), usageSection(r));
+}
+
+function routeRow(r) {
+  const key = routeKey(r), open = openRoutes.has(key);
+  const row = h('tr', { class: 'row' + (open ? ' sel' : ''), onclick: () => { open ? openRoutes.delete(key) : openRoutes.add(key); renderRoutes(); } },
+    h('td', {}, r.methods.map(m => h('span', { class: 'badge m-' + m }, m))),
+    h('td', {}, pathNode(r.path)),
+    h('td', {}, h('span', { class: 'mono' }, (r.controller ? r.controller + '.' : '') + r.handler),
+                r.summary ? h('div', { class: 'muted' }, r.summary) : null),
+    h('td', {}, accessNode(r)),
+    h('td', { class: 'num' }, r.methods.includes('WS') ? '' : h('span', { class: r.status_code >= 400 ? 'warn' : 'ok' }, String(r.status_code || 200))),
+    h('td', { class: 'num' }, r.calls || '–'),
+    h('td', { class: 'num ' + slowClass(r.avg_ms, 500) }, r.avg_ms === null ? '–' : fmtMs(r.avg_ms)));
+  return open ? [row, h('tr', { class: 'rdetail' }, h('td', { colspan: '7' }, routeDetail(r)))] : row;
+}
+
+function renderRoutes() {
+  if (view !== 'routes') return;
+  const q = filterInput.value;
+  const shown = routeRows
+    .filter(r => matches([r.methods.join(' '), r.path, r.controller, r.handler, r.summary, r.tags.join(' ')].join(' '), q))
+    .sort((a, b) => a.path.localeCompare(b.path) || a.methods[0].localeCompare(b.methods[0]));
+  const head = ['Method', 'URL', 'Handler', 'Access', 'Status', 'Calls', 'Avg time'];
+  show(h('div', { class: 'pagehead' }, h('h2', {}, 'Routes'), h('div', { class: 'muted' }, 'Click a route for its input, output, access and recent requests.')),
+    shown.length === 0 ? h('div', { class: 'empty' }, routeRows.length === 0 ? 'No routes.' : 'No routes match.')
+      : scroll(h('table', {}, h('thead', {}, h('tr', {}, head.map((t, i) => h('th', { class: i >= 4 ? 'num' : '' }, t)))),
+                              h('tbody', {}, shown.map(routeRow)))));
+}
+
+async function loadRoutes() {
+  try { routeRows = await api('routes'); } catch (e) { return failed('routes', e); }
+  renderRoutes();
+}
+
+/* ---------- Models ---------- */
+
+const RELATION_KINDS = ['fk', 'o2o', 'm2m', 'backward_fk', 'backward_o2o'];
+
+function openModel(name) {
+  const card = document.getElementById('model-' + name);
+  if (card) { card.open = true; card.scrollIntoView?.({ block: 'start' }); }
+}
+const modelLink = name => name ? h('a', { href: '#model-' + name, class: 'mono', onclick: e => { e.preventDefault(); openModel(name); } }, name) : '?';
+
+function relationLine(f) {
+  const col = f.column && f.column !== f.name ? ' (column ' + f.column + ')' : '';
+  switch (f.kind) {
+    case 'fk': return ['belongs to ', modelLink(f.related), ' via ', h('span', { class: 'mono' }, f.name + col),
+                       f.null ? ', optional' : '', f.on_delete ? ', on delete ' + f.on_delete : ''];
+    case 'o2o': return ['one-to-one with ', modelLink(f.related), ' via ', h('span', { class: 'mono' }, f.name + col)];
+    case 'm2m': return ['many-to-many with ', modelLink(f.related), ' as ', h('span', { class: 'mono' }, f.name),
+                        f.through ? ' through table ' + f.through : ''];
+    case 'backward_fk': return ['has many ', modelLink(f.related), ' as ', h('span', { class: 'mono' }, f.name)];
+    default: return ['has one ', modelLink(f.related), ' as ', h('span', { class: 'mono' }, f.name)];
+  }
+}
+
+function constraints(f) {
+  return [f.pk && 'primary key', f.unique && !f.pk && 'unique', f.index && !f.pk && !f.unique && 'indexed',
+          f.null && 'nullable', f.generated && 'auto', f.max_length && 'max ' + f.max_length]
+    .filter(Boolean).map(t => h('span', { class: 'badge' }, t));
+}
+
+function fieldRow(f) {
+  const rel = RELATION_KINDS.includes(f.kind);
+  return h('tr', {},
+    h('td', { class: 'mono' }, f.name),
+    h('td', { class: 'muted mono' }, f.type),
+    h('td', {}, rel ? h('span', { class: 'muted' }, 'relation') : constraints(f)),
+    h('td', { class: 'mono' }, f.default || ''),
+    h('td', {}, rel ? relationLine(f) : null, f.description ? h('div', { class: 'muted' }, f.description) : null));
+}
+
+const qualified = m => m.schema ? m.schema + '.' + m.table : m.table;
+
+function metaRows(m) {
+  return [
+    ['Schema', m.schema], ['File', m.file], ['Primary key', m.pk], ['Mixins', m.mixins.join(', ')],
+    ['Unique together', m.unique_together.map(g => '(' + g.join(', ') + ')').join('  ')],
+    ['Default order', m.ordering.join(', ')], ['About', m.description],
+  ].filter(([, v]) => v);
+}
+
+function countButton(m) {
+  const out = h('span', { class: 'muted' });
+  const btn = h('button', { class: 'btn', onclick: async () => {
+    out.textContent = 'counting…';
+    try {
+      const r = await api('models/' + encodeURIComponent(m.app) + '/' + encodeURIComponent(m.name) + '/count');
+      out.textContent = r.error ? ' ' + r.error : ' ' + plural(r.count, 'row') + ' in ' + qualified(m);
+      out.className = r.error ? 'err' : 'ok';
+    } catch (e) { out.textContent = ' ' + e.message; out.className = 'err'; }
+  } }, 'Count rows');
+  return h('div', { class: 'count' }, btn, out);
+}
+
+function modelCard(m) {
+  const relations = m.fields.filter(f => RELATION_KINDS.includes(f.kind));
+  return h('details', { id: 'model-' + m.name },
+    h('summary', {}, m.name, ' ', h('span', { class: 'muted mono' },
+      qualified(m) + ' · ' + plural(m.fields.length, 'field') + ' · ' + plural(relations.length, 'relation')),
+      m.policy ? [' ', h('span', { class: 'badge locked' }, 'policy ' + m.policy)] : null),
+    h('div', { class: 'card' },
+      h('div', { class: 'kv' }, metaRows(m).map(([k, v]) => [h('div', {}, k), h('div', { class: 'mono' }, v)])),
+      relations.length ? h('div', { class: 'rels' }, h('h3', {}, 'Relations'),
+                           relations.map(f => h('div', {}, relationLine(f)))) : null,
+      countButton(m)),
+    scroll(h('table', {},
+      h('thead', {}, h('tr', {}, ['Field', 'Type', 'Constraints', 'Default', 'Notes'].map(t => h('th', {}, t)))),
+      h('tbody', {}, m.fields.map(fieldRow)))));
+}
+
+function schemaGroups(models) {                            // PostgreSQL: one section per schema, "public" first
+  const groups = new Map();
+  for (const m of models) {
+    const key = m.schema || '(no schema)';
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(m);
+  }
+  return [...groups.entries()].sort(([a], [b]) => (a === 'public' ? -1 : b === 'public' ? 1 : a.localeCompare(b)));
+}
+
+async function loadModels() {
+  let rows, databases;
+  try { [rows, databases] = await Promise.all([api('models'), api('database').catch(() => [])]); } catch (e) { return failed('models', e); }
+  if (view !== 'models') return;
+  const q = filterInput.value;
+  const shown = rows.filter(m => matches([m.name, m.table, m.schema, m.app, ...m.fields.map(f => f.name)].join(' '), q));
+  const body = shown.some(m => m.schema)
+    ? schemaGroups(shown).map(([name, list]) => h('div', { class: 'schema' },
+        h('h3', { class: 'schemahead' }, 'Schema ', h('span', { class: 'mono' }, name), ' ', h('span', { class: 'muted' }, plural(list.length, 'model'))),
+        list.map(modelCard)))
+    : shown.map(modelCard);
+  show(h('div', { class: 'pagehead' }, h('h2', {}, 'Models'),
+          databases.map(c => h('div', { class: 'muted mono' }, c.dialect + ' · connection ' + c.name + (c.target ? ' · ' + c.target : '')))),
+    rows.length === 0 ? h('div', { class: 'empty' }, 'No models. Tortoise may not be initialised yet.')
+      : shown.length === 0 ? h('div', { class: 'empty' }, 'No models match.') : body);
+}
+
+/* ---------- Broadcasts ---------- */
+
+let broadcastData = null, broadcastJson = '';
+const openChannels = new Set(), openEvents = new Set();      // expanded rows
+
+const shortName = handler => handler.split('.').pop();
+const place = x => x.file ? x.file + (x.line ? ':' + x.line : '') : '';
+
+function channelDetail(c) {
+  return h('div', { class: 'rd' },
+    detailSection('Listeners (' + c.listeners.length + ')', c.listeners.length
+      ? c.listeners.map(l => h('div', {}, h('span', { class: 'mono' }, l.handler), h('span', { class: 'muted' }, '   ' + place(l))))
+      : h('span', { class: 'warn' }, c.events ? 'Nobody listens: these events are lost.' : 'Nobody listens.')),
+    detailSection('Senders (seen since the server started)', c.senders.length
+      ? c.senders.map(s => h('div', {}, h('span', { class: 'mono' }, s.where), h('span', { class: 'muted' }, '   ' + plural(s.count, 'event'))))
+      : h('span', { class: 'muted' }, 'No event seen yet.')));
+}
+
+function channelRow(c) {
+  const open = openChannels.has(c.channel);
+  const row = h('tr', { class: 'row' + (open ? ' sel' : ''), onclick: () => { open ? openChannels.delete(c.channel) : openChannels.add(c.channel); renderBroadcasts(); } },
+    h('td', { class: 'mono' }, c.channel),
+    h('td', { class: c.listeners.length ? '' : 'warn' }, c.listeners.length ? plural(c.listeners.length, 'listener') : 'no listeners'),
+    h('td', { class: c.senders.length ? '' : 'muted' }, c.senders.length ? plural(c.senders.length, 'sender') : 'none seen'),
+    h('td', { class: 'num' }, c.events || '–'),
+    h('td', { class: 'num ' + (c.errors ? 'err' : '') }, c.events ? c.errors : '–'),
+    h('td', { class: 'num muted' }, c.last_at ? new Date(c.last_at).toLocaleTimeString() : '–'));
+  return open ? [row, h('tr', { class: 'rdetail' }, h('td', { colspan: '6' }, channelDetail(c)))] : row;
+}
+
+function eventResult(e) {
+  const failed = e.deliveries.filter(d => d.error).length;
+  if (e.emit_error) return h('span', { class: 'err' }, 'emit failed');
+  if (failed) return h('span', { class: 'err' }, failed + ' failed');
+  return e.deliveries.length ? h('span', { class: 'ok' }, 'ok') : h('span', { class: 'muted' }, 'not received');
+}
+
+function eventDetail(e) {
+  return h('div', { class: 'rd' },
+    detailSection('Data', h('pre', {}, typeof e.payload === 'string' ? e.payload : JSON.stringify(e.payload, null, 2))),
+    detailSection('Sent', h('div', { class: 'mono' }, e.local ? (e.sender || 'unknown place') : 'by another process'),
+      e.request ? h('div', { class: 'muted' }, 'while handling ' + e.request) : null,
+      e.emit_ms !== null ? h('div', { class: 'muted' }, 'emit took ' + fmtMs(e.emit_ms)) : null,
+      e.emit_error ? h('div', { class: 'err' }, e.emit_error) : null),
+    detailSection('Received by (' + e.deliveries.length + ')', e.deliveries.length
+      ? e.deliveries.map(x => h('div', {}, h('span', { class: 'mono' }, x.handler), h('span', { class: 'muted' }, '   ' + place(x) + '   ' + fmtMs(x.duration_ms)),
+                                x.error ? h('div', { class: 'err' }, x.error) : null))
+      : h('span', { class: 'muted' }, 'No listener ran in this process.')));
+}
+
+function eventRow(e) {
+  const open = openEvents.has(e.id);
+  const row = h('tr', { class: 'row' + (open ? ' sel' : ''), onclick: () => { open ? openEvents.delete(e.id) : openEvents.add(e.id); renderBroadcasts(); } },
+    h('td', { class: 'muted' }, new Date(e.timestamp).toLocaleTimeString()),
+    h('td', { class: 'mono' }, e.channel),
+    h('td', {}, e.local ? h('span', { class: 'mono' }, e.sender || 'unknown') : h('span', { class: 'muted' }, 'another process'),
+                e.request ? h('div', { class: 'muted' }, e.request) : null),
+    h('td', { class: 'mono' }, e.deliveries.map(d => h('div', {}, shortName(d.handler)))),
+    h('td', {}, eventResult(e)));
+  return open ? [row, h('tr', { class: 'rdetail' }, h('td', { colspan: '5' }, eventDetail(e)))] : row;
+}
+
+function driverLines(data) {
+  if (!data.configured) return ['Broadcasting is not configured: add a "broadcast" section to config/app.py.'];
+  return data.managers.map(m => [m.driver, m.mode, m.namespace && 'namespace ' + m.namespace, m.target,
+                                 m.listening ? 'this process listens' : 'this process only sends'].filter(Boolean).join(' · '));
+}
+
+function renderBroadcasts() {
+  if (!broadcastData || view !== 'broadcasts') return;
+  const q = filterInput.value;
+  const channels = broadcastData.channels.filter(c => matches(c.channel, q));
+  const events = broadcastData.events.filter(e => matches(e.channel + ' ' + (e.sender || '') + ' ' + e.deliveries.map(d => d.handler).join(' '), q));
+  show(h('div', { class: 'pagehead' }, h('h2', {}, 'Broadcasts'), driverLines(broadcastData).map(line => h('div', { class: 'muted mono' }, line))),
+    h('h3', { class: 'schemahead' }, 'Channels'),
+    channels.length === 0 ? h('div', { class: 'empty' }, 'No channels: nothing listens and nothing was sent yet.')
+      : scroll(h('table', {}, h('thead', {}, h('tr', {}, ['Channel', 'Listeners', 'Senders', 'Events', 'Errors', 'Last event'].map((t, i) => h('th', { class: i >= 3 ? 'num' : '' }, t)))),
+                              h('tbody', {}, channels.map(channelRow)))),
+    h('h3', { class: 'schemahead' }, 'Events'),
+    events.length === 0 ? h('div', { class: 'empty' }, 'No events yet. They appear when the app sends or receives one.')
+      : scroll(h('table', {}, h('thead', {}, h('tr', {}, ['Time', 'Channel', 'From', 'Received by', 'Result'].map(t => h('th', {}, t)))),
+                              h('tbody', {}, events.map(eventRow)))));
+}
+
+async function loadBroadcasts(force) {
+  let data;
+  try { data = await api('broadcasts'); } catch (e) { return failed('broadcasts', e); }
+  const json = JSON.stringify(data);
+  if (!force && json === broadcastJson) return;               // nothing new: do not redraw
+  broadcastJson = json; broadcastData = data;
+  renderBroadcasts();
+}
+
+/* ---------- Schedule, Queue, Cache ---------- */
+
+// A view that reads the API path of its name and redraws only when the answer changed (the page asks again every 2 seconds).
+function polled(name, render) {
+  const state = { data: null, json: '' };
+  state.load = async force => {
+    let data;
+    try { data = await api(name); } catch (e) { return failed(name, e); }
+    const json = JSON.stringify(data);
+    if (!force && json === state.json) return;
+    state.json = json; state.data = data;
+    render();
+  };
+  return state;
+}
+const note = (text, cls) => h('div', { class: cls || 'muted' }, text);
+const lastLine = text => (text || '').trim().split('\n').pop();
+const chosen = new Set();                                   // expanded rows of these views: "<view>:<key>"
+function expandable(key, columns, cells, detail, redraw) {
+  const open = chosen.has(key);
+  const row = h('tr', { class: 'row' + (open ? ' sel' : ''), onclick: () => { open ? chosen.delete(key) : chosen.add(key); redraw(); } }, cells);
+  return open ? [row, h('tr', { class: 'rdetail' }, h('td', { colspan: String(columns) }, detail()))] : row;
+}
+const grid = (heads, rows, numeric = []) => scroll(h('table', {}, h('thead', {}, h('tr', {}, heads.map((t, i) => h('th', { class: numeric.includes(i) ? 'num' : '' }, t)))), h('tbody', {}, rows)));   // numeric: right-aligned columns
+
+/* Schedule */
+
+function taskStatus(t) {
+  if (!t.synced) return h('span', { class: 'muted' }, 'not synced yet');
+  if (t.running_since) return h('span', { class: 'warn' }, 'running');
+  if (t.status === 'failed') return h('span', { class: 'err' }, 'failed');
+  if (t.status === 'success') return h('span', { class: 'ok' }, 'success');
+  return h('span', { class: 'muted' }, '–');
+}
+
+function taskDetail(t) {
+  return h('div', { class: 'rd' },
+    detailSection('Runs', t.function ? [h('div', { class: 'mono' }, t.function.name), h('div', { class: 'muted' }, place(t.function))]
+                                     : h('span', { class: 'muted' }, 'The function is not known: the schedule file does not define this task.')),
+    detailSection('Schedule', kv([['Rule', t.schedule || '–'], ['Enabled', t.enabled ? 'yes' : 'no'],
+                                  ['Without overlapping', t.without_overlapping ? 'yes' : 'no'], ['Settings', JSON.stringify(t.config)],
+                                  ['Next run', t.next_run || '–'], ['Last run', t.last_run || 'never'], ['Running since', t.running_since || '–']])),
+    t.error ? detailSection('Last error', h('pre', {}, t.error)) : null);
+}
+
+function renderSchedule() {
+  const s = schedule.data;
+  if (!s || view !== 'schedule') return;
+  const q = filterInput.value;
+  const tasks = s.tasks.filter(t => matches(t.name + ' ' + (t.schedule || ''), q));
+  const head = [h('h2', {}, 'Schedule'), s.file ? h('div', { class: 'muted mono' }, s.file) : null,
+                !s.configured ? note('The scheduler is not configured: add a "scheduler" section to config/app.py.') : null,
+                s.error ? note(s.error, 'err') : null,
+                s.db_error ? note('No scheduler data yet: ' + s.db_error, 'warn') : null];
+  show(h('div', { class: 'pagehead' }, head),
+    s.tasks.length === 0 ? h('div', { class: 'empty' }, s.configured ? 'No tasks.' : '')
+      : tasks.length === 0 ? h('div', { class: 'empty' }, 'No tasks match.')
+      : grid(['Task', 'Schedule', 'Next run', 'Last run', 'Status'], tasks.map(t => expandable('schedule:' + t.name, 5, [
+          h('td', { class: 'mono' }, t.name, t.enabled ? null : h('span', { class: 'muted' }, '  disabled')),
+          h('td', { class: 'mono' }, t.schedule || '–'),
+          h('td', {}, t.next_in || '–', t.next_run ? h('div', { class: 'muted mono' }, t.next_run) : null),
+          h('td', {}, t.last_ago || 'never', t.last_run ? h('div', { class: 'muted mono' }, t.last_run) : null),
+          h('td', {}, taskStatus(t))], () => taskDetail(t), renderSchedule))));
+}
+const schedule = polled('schedule', renderSchedule);
+
+/* Queue */
+
+const STATE_BADGE = { pending: '', delayed: 'open', reserved: 'locked', stuck: 'warn' };
+
+function jobDetail(j) {
+  return h('div', { class: 'rd' },
+    detailSection('Data', h('pre', {}, JSON.stringify(j.data, null, 2))),
+    detailSection('Times', kv([['Created', j.created_at || '–'], ['Available at', j.available_at || '–'], ['Reserved at', j.reserved_at || '–'], ['Attempts', j.attempts]])));
+}
+
+function failedDetail(f) {
+  return h('div', { class: 'rd' },
+    detailSection('Exception', h('pre', {}, f.exception)),
+    detailSection('Data', h('pre', {}, JSON.stringify(f.data, null, 2))),
+    detailSection('Failed job', kv([['Failed at', f.failed_at || '–'], ['UUID', f.uuid], ['Retry', 'forgeapi queue:retry ' + f.id]])));
+}
+
+function renderQueue() {
+  const d = queue.data;
+  if (!d || view !== 'queue') return;
+  const q = filterInput.value;
+  const jobs = d.jobs.filter(j => matches(j.class + ' ' + j.queue + ' ' + j.state, q));
+  const failed = d.failed.filter(f => matches(f.class + ' ' + f.queue + ' ' + lastLine(f.exception), q));
+  const totals = d.totals;
+  const head = [h('h2', {}, 'Queue'),
+    totals ? h('div', { class: 'muted mono' }, ['pending', 'delayed', 'reserved', 'failed'].map(k => k + ' ' + totals[k]).join(' · ')) : null,
+    !d.configured ? note('The queue is not configured: add a "queue" section to config/app.py.') : null,
+    d.error ? note('No queue data: ' + d.error, 'warn') : null];
+  show(h('div', { class: 'pagehead' }, head),
+    d.queues.length ? [h('h3', { class: 'schemahead' }, 'Queues'),
+      grid(['Queue', 'Pending', 'Delayed', 'Reserved', 'Failed'], d.queues.map(x => h('tr', {}, h('td', { class: 'mono' }, x.queue),
+        ['pending', 'delayed', 'reserved', 'failed'].map(k => h('td', { class: 'num ' + (k === 'failed' && x[k] ? 'err' : '') }, x[k] || '–')))), [1, 2, 3, 4])] : null,
+    h('h3', { class: 'schemahead' }, 'Jobs'),
+    jobs.length === 0 ? h('div', { class: 'empty' }, d.jobs.length ? 'No jobs match.' : 'No jobs waiting or running.')
+      : grid(['ID', 'Job', 'Queue', 'State', 'Attempts', 'Available', 'Created'], jobs.map(j => expandable('queue:job:' + j.id, 7, [
+          h('td', { class: 'muted mono' }, j.id), h('td', { class: 'mono' }, j.class), h('td', { class: 'mono' }, j.queue),
+          h('td', {}, h('span', { class: 'badge ' + STATE_BADGE[j.state] }, j.state)), h('td', { class: 'num' }, j.attempts),
+          h('td', {}, j.available_in || '–'), h('td', { class: 'muted mono' }, j.created_at || '–')], () => jobDetail(j), renderQueue)), [4]),
+    h('h3', { class: 'schemahead' }, 'Failed jobs'),
+    failed.length === 0 ? h('div', { class: 'empty' }, d.failed.length ? 'No failed jobs match.' : 'No failed jobs.')
+      : grid(['ID', 'Job', 'Queue', 'Failed', 'Error'], failed.map(f => expandable('queue:failed:' + f.id, 5, [
+          h('td', { class: 'muted mono' }, f.id), h('td', { class: 'mono' }, f.class), h('td', { class: 'mono' }, f.queue),
+          h('td', {}, f.failed_ago || '–'), h('td', { class: 'err' }, lastLine(f.exception))], () => failedDetail(f), renderQueue))));
+}
+const queue = polled('queue', renderQueue);
+
+/* Cache */
+
+function opResult(op) {
+  if (op.error) return h('span', { class: 'err' }, op.error);
+  if (op.hit === true) return h('span', { class: 'ok' }, 'hit');
+  if (op.hit === false) return h('span', { class: 'warn' }, 'miss');
+  return op.ttl !== null ? h('span', { class: 'muted' }, 'ttl ' + op.ttl + ' s') : h('span', { class: 'muted' }, '–');
+}
+
+function renderCache() {
+  const c = cache.data;
+  if (!c || view !== 'cache') return;
+  const q = filterInput.value;
+  const keys = c.keys.filter(k => matches(k.key, q));
+  const ops = c.ops.filter(o => matches(o.op + ' ' + o.key, q));
+  const info = c.info, st = c.stats;
+  show(h('div', { class: 'pagehead' }, h('h2', {}, 'Cache'),
+          h('div', { class: 'muted mono' }, [info.driver, info.prefix && 'prefix "' + info.prefix + '"', info.ttl !== null && 'default ttl ' + info.ttl + ' s'].filter(Boolean).join(' · ')),
+          h('div', { class: 'muted mono' }, st.reads ? 'reads ' + st.reads + ' · hits ' + st.hits + ' · misses ' + st.misses + ' · hit rate ' + st.hit_rate + '%' : 'No cache reads seen since the server started.'),
+          c.keys_error ? note('Keys are not shown: ' + c.keys_error, 'warn') : null),
+    h('h3', { class: 'schemahead' }, 'Keys' + (c.total ? ' (' + c.total + (c.total > c.keys.length ? ', first ' + c.keys.length : '') + ')' : '')),
+    keys.length === 0 ? h('div', { class: 'empty' }, c.keys.length ? 'No keys match.' : 'Nothing is cached.')
+      : grid(['Key', 'Size', 'Expires'], keys.map(k => expandable('cache:key:' + k.key, 3, [
+          h('td', { class: 'mono' }, k.key, k.expired ? h('span', { class: 'warn' }, '  expired') : null), h('td', { class: 'muted mono' }, k.size + ' B'),
+          h('td', {}, k.expires_in || 'never', k.expires ? h('div', { class: 'muted mono' }, k.expires) : null)],
+          () => h('div', { class: 'rd' }, detailSection('Value', h('pre', {}, typeof k.value === 'string' ? k.value : JSON.stringify(k.value, null, 2)))), renderCache))),
+    h('h3', { class: 'schemahead' }, 'Operations'),
+    ops.length === 0 ? h('div', { class: 'empty' }, c.ops.length ? 'No operations match.' : 'No cache calls yet. They appear when the app uses Cache.')
+      : grid(['Time', 'Operation', 'Key', 'Result', 'Time taken', 'From'], ops.map(o => h('tr', {},
+          h('td', { class: 'muted' }, new Date(o.timestamp).toLocaleTimeString()), h('td', {}, h('span', { class: 'badge' }, o.op)),
+          h('td', { class: 'mono' }, o.key), h('td', {}, opResult(o)), h('td', { class: 'num' }, fmtMs(o.duration_ms)),
+          h('td', {}, h('span', { class: 'mono' }, o.caller || 'unknown'), o.request ? h('div', { class: 'muted' }, o.request) : null))), [4]));
+}
+const cache = polled('cache', renderCache);
+
+/* ---------- Shell ---------- */
+
+const loaders = { requests: () => loadRequests(true), routes: loadRoutes, models: loadModels, broadcasts: () => loadBroadcasts(true),
+                  schedule: () => schedule.load(true), queue: () => queue.load(true), cache: () => cache.load(true) };
+function render() { listSignature = ''; loaders[view](); }
+
+document.querySelectorAll('nav button').forEach(btn => btn.addEventListener('click', () => {
+  view = btn.dataset.view;
+  document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-selected', String(b === btn)));
+  document.getElementById('clear').hidden = !['requests', 'broadcasts', 'cache'].includes(view);
+  render();
+}));
+filterInput.addEventListener('input', render);
+document.getElementById('clear').addEventListener('click', async () => {
+  await api(view === 'broadcasts' || view === 'cache' ? view : 'requests', { method: 'DELETE' });
+  openRequests.clear(); requestDetails.clear(); foldState.clear();
+  render();
+});
+setInterval(() => {
+  if (document.hidden) return;
+  if (view === 'requests') loadRequests(false);
+  if (view === 'broadcasts') loadBroadcasts(false);
+  if (view === 'schedule') schedule.load(false);
+  if (view === 'queue') queue.load(false);
+  if (view === 'cache') cache.load(false);
+}, 2000);
+render();
+
+/* ---------- Banner ---------- */
+
+// The name is drawn with the words of `forgeapi init my-project`: the shape of the letters is read from a
+// canvas, so it fits any window width.  Letters are made of the words, their edge of = and +, and the
+// field around them of a few small symbols whose density follows a smooth pattern.  Static; made once
+// (and again when the width changes).
+const BANNER_TEXT = 'ForgeAPI';
+const BANNER_WORDS = 'forgeapi·init·my-project·';
+const BANNER_MIN_COLS = 80, BANNER_MAX_COLS = 240;
+let bannerCols = 0;
+
+function seeded(seed) {                       // mulberry32: the same field on every load
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function letterCoverage(cols, rows, cellW, cellH) {     // 0..1 per character cell, or null without canvas
+  const canvas = document.createElement('canvas');
+  const W = canvas.width = cols * cellW, H = canvas.height = rows * cellH;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return null;
+  const family = '"Arial Black", Impact, system-ui, sans-serif';
+  let size = H;
+  ctx.font = '900 ' + size + 'px ' + family;
+  let m = ctx.measureText(BANNER_TEXT);
+  let asc = m.actualBoundingBoxAscent ?? size * 0.75, desc = m.actualBoundingBoxDescent ?? size * 0.2;
+  size *= Math.min(1, (W * 0.9) / m.width, (H * 0.8) / (asc + desc));
+  ctx.font = '900 ' + size + 'px ' + family;
+  m = ctx.measureText(BANNER_TEXT);
+  asc = m.actualBoundingBoxAscent ?? size * 0.75; desc = m.actualBoundingBoxDescent ?? size * 0.2;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = ctx.strokeStyle = '#fff';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = Math.max(1, size / 25);               // a little heavier letters
+  const y = (H + asc - desc) / 2;
+  ctx.fillText(BANNER_TEXT, W / 2, y);
+  ctx.strokeText(BANNER_TEXT, W / 2, y);
+  const px = ctx.getImageData(0, 0, W, H).data;
+  const coverage = [];
+  for (let r = 0; r < rows; r++) {
+    const row = [];
+    for (let c = 0; c < cols; c++) {
+      let sum = 0;
+      for (let j = 0; j < cellH; j++) for (let i = 0; i < cellW; i++) sum += px[((r * cellH + j) * W + c * cellW + i) * 4 + 3];
+      row.push(sum / (255 * cellW * cellH));
+    }
+    coverage.push(row);
+  }
+  return coverage;
+}
+
+const bannerWidth = banner => banner.clientWidth || window.innerWidth;     // the content column; the window when unmeasurable
+
+function drawBanner() {
+  const art = document.getElementById('art');
+  const banner = art.parentElement;
+  const probe = h('span', {}, 'M'.repeat(20));
+  art.replaceChildren(probe);
+  const box = probe.getBoundingClientRect();
+  const charW = box.width / 20 || 6.6, charH = box.height || 13;
+  const cols = Math.min(BANNER_MAX_COLS, Math.floor(bannerWidth(banner) / charW));
+  if (cols < BANNER_MIN_COLS) { banner.hidden = true; return; }      // too narrow for letters to read
+  const rows = Math.max(12, Math.round(cols * 0.1));
+  const coverage = letterCoverage(cols, rows, 4, Math.round(4 * charH / charW));
+  if (!coverage) { banner.hidden = true; return; }
+  banner.hidden = false;
+  bannerCols = cols;
+
+  const rnd = seeded(7);
+  const out = [];
+  for (let r = 0; r < rows; r++) {
+    let text = '', cls = '';
+    const flush = () => {
+      if (!text) return;
+      out.push(cls ? h('span', { class: cls }, text) : text);
+      text = '';
+    };
+    const put = (ch, c) => { if (c !== cls) { flush(); cls = c; } text += ch; };
+    for (let c = 0; c < cols; c++) {
+      const cov = coverage[r][c];
+      if (cov > 0.45) put(BANNER_WORDS[(c + r * 7) % BANNER_WORDS.length], 'fg');
+      else if (cov > 0.12) put(cov > 0.3 ? '=' : '+', 'ed');
+      else {
+        const n = (Math.sin(c * 0.21 + r * 0.9) + Math.sin(c * 0.07 - r * 0.4) + 2) / 4;
+        put(rnd() > 0.35 + 0.45 * n ? ' ' : n > 0.8 ? '=' : n > 0.62 ? '+' : n > 0.45 ? '~' : n > 0.25 ? ':' : '.', '');
+      }
+    }
+    flush();
+    out.push('\n');
+  }
+  art.replaceChildren(...out);
+}
+
+function safeBanner() {
+  try { drawBanner(); } catch (e) { document.querySelector('.banner').hidden = true; }   // never break the dashboard
+}
+let bannerTimer = null;
+window.addEventListener('resize', () => {
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => {
+    const charW = 6.6;
+    if (Math.min(BANNER_MAX_COLS, Math.floor(bannerWidth(document.querySelector('.banner')) / charW)) !== bannerCols) safeBanner();
+  }, 150);
+});
+safeBanner();
+</script>
+</body>
+</html>

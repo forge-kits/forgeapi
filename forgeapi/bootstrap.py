@@ -119,6 +119,13 @@ class Core:
         from .controllers.provider import ControllerProvider
         add(ControllerProvider(app, cfg))
 
+        # imported only in development: with "debug" off, or a server not started by `forgeapi runserver`,
+        # none of the dashboard's code is even loaded
+        from .devtools.settings import devtools_enabled
+        if devtools_enabled(cfg):
+            from .devtools.provider import DevtoolsProvider
+            add(DevtoolsProvider(app, cfg))
+
         for provider_cls in cfg.project.providers:
             add(provider_cls(app, cfg))
 

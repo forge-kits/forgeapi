@@ -19,6 +19,7 @@ def _forgeapi_argv(*args: str) -> list[str]:
 
 def plan_processes(cfg, *, app_path: str, host: str, port: int, reload: bool) -> list[Proc]:
     """The processes of the dev ``runserver``: the server first, then every worker the config enables."""
+    from forgeapi.devtools.settings import DEV_ENV
     from forgeapi.support.workers import EXTERNAL_WORKERS_ENV
 
     workers: list[Proc] = []
@@ -31,7 +32,9 @@ def plan_processes(cfg, *, app_path: str, host: str, port: int, reload: bool) ->
     if reload:
         web_argv.append("--reload")
     # the workers run on their own now: the web process must not start its embedded copies
-    web_env = {EXTERNAL_WORKERS_ENV: "1"} if workers else {}
+    web_env = {DEV_ENV: "1"}      # this is a dev server: with "debug" on, the dashboard at /dev is served
+    if workers:
+        web_env[EXTERNAL_WORKERS_ENV] = "1"
     return [Proc("server", web_argv, critical=True, env=web_env, ready="Application startup complete"), *workers]
 
 
@@ -105,6 +108,9 @@ Examples:
             self._run_dev(app_path, host, port, True if reload is None else reload)
             return
 
+        from forgeapi.devtools.settings import DEV_ENV
+
+        os.environ[DEV_ENV] = "1"     # uvicorn and its reload worker inherit it
         reload = bool(reload)
         ui.server_started(app_path, host, port, reload)
         uvicorn.run(app_path, host=host, port=port, reload=reload)
