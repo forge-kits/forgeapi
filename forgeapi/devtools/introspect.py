@@ -9,7 +9,7 @@ import types
 import typing
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 from fastapi import FastAPI
 from fastapi.routing import APIRoute, APIWebSocketRoute
@@ -131,9 +131,9 @@ def _flat_routes(app: FastAPI) -> Iterator[_Flat]:
     Both are read here by attribute, so no private FastAPI class is imported.
     """
     for route in app.routes:
-        contexts = getattr(route, "effective_route_contexts", None)
+        contexts: Any = getattr(route, "effective_route_contexts", None)
         if callable(contexts):
-            for ctx in contexts():
+            for ctx in cast(Any, contexts)():
                 original = ctx.original_route
 
                 def pick(name: str, default: Any = None, ctx: Any = ctx, original: Any = original) -> Any:

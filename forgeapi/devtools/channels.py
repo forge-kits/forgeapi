@@ -71,7 +71,7 @@ def _scan_emits() -> dict[str, list[str]]:
         if _SKIP_PARTS.intersection(parts):
             continue
         for number, literal, name in _calls_in(path):
-            channel = literal or _constant(module, name)
+            channel = literal or (_constant(module, name) if name else None)
             if channel:
                 places = found.setdefault(channel, [])
                 where = f"{'/'.join(parts)}:{number}"

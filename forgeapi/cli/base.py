@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import NoReturn
+
 
 class Command:
     """Base class for all CLI commands."""
@@ -50,10 +52,10 @@ class Command:
         if not text and callable(getattr(self, "run", None)):
             from forgeapi.cli.arguments import help_text
 
-            text = help_text(self.run, cmd or self.name, self.description)
+            text = help_text(getattr(self, "run"), cmd or self.name, self.description)
         ui.render_help(text)
 
-    def abort(self, msg: str) -> None:
+    def abort(self, msg: str) -> NoReturn:
         import typer
 
         from forgeapi.cli import ui

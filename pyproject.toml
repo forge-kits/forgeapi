@@ -40,3 +40,10 @@ packages = ["forgeapi"]
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+
+[tool.pyright]
+include = ["forgeapi"]
+pythonVersion = "3.11"
+typeCheckingMode = "standard"
+# Every Tortoise model declares `class Meta:`, which the base `Model.Meta` stub does not accept: the stub, not the code, is off.
+reportIncompatibleVariableOverride = "none"

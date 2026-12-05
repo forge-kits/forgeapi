@@ -78,8 +78,8 @@ class AuthConfig(BaseModel):
 
 
 class PaginationConfig(BaseModel):
-    default_limit: int = Field(20, ge=1, description="Default page size (must be >= 1)")
-    max_limit: int = Field(100, ge=1, description="Maximum allowed page size (must be >= 1)")
+    default_limit: int = Field(default=20, ge=1, description="Default page size (must be >= 1)")
+    max_limit: int = Field(default=100, ge=1, description="Maximum allowed page size (must be >= 1)")
 
     @model_validator(mode="after")
     def check_limits_order(self) -> "PaginationConfig":

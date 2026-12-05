@@ -71,7 +71,7 @@ Output:
                         continue
                     fn = getattr(cls, method_name)
                     if callable(fn) and hasattr(fn, "_route"):
-                        meta = fn._route
+                        meta = getattr(fn, "_route")
                         full_path = api_prefix + cls.prefix + meta["path"]
                         for http_method in meta["methods"] or ["WS"]:      # a WebSocket route has no methods
                             routes.append((http_method, full_path, cls.__name__, method_name))

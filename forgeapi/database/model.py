@@ -6,10 +6,13 @@ from fastapi import HTTPException
 
 if TYPE_CHECKING:
     from pydantic import BaseModel as PydanticModel
+    from tortoise.models import Model as _MixinBase
     from .observer import ModelObserver
+else:
+    _MixinBase = object      # at run time the mixin stays a plain class; it is combined with ``tortoise.Model`` by the user
 
 
-class ModelMixin:
+class ModelMixin(_MixinBase):
     """Mixin for Tortoise models — adds convenience shortcuts.
 
     Inherit alongside ``tortoise.Model``::

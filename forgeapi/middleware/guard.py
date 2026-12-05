@@ -54,7 +54,7 @@ class Guard:
             if params:
                 # Handle has injectable parameters — use **kw forwarding and
                 # patch the signature so FastAPI sees the correct parameters.
-                async def __call__(self, **kw: object) -> None:
+                async def __call__(self, **kw: object) -> None:  # type: ignore[no-redef]
                     return await self.handle(**kw)
 
                 __call__.__signature__ = sig.replace(parameters=params)
@@ -64,7 +64,7 @@ class Guard:
                 async def __call__(self) -> None:  # type: ignore[misc]
                     return await self.handle()
 
-            cls.__call__ = __call__
+            cls.__call__ = __call__  # type: ignore[method-assign]
 
     async def __call__(self, **kw: object) -> None:
         raise NotImplementedError(

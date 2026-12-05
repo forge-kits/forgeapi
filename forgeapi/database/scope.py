@@ -41,7 +41,7 @@ class scope:
     def __set_name__(self, owner: type, name: str) -> None:
         self.__name__ = name
         if "_scopes" not in owner.__dict__:
-            owner._scopes: dict[str, Callable] = {}
+            owner._scopes = {}  # type: ignore[attr-defined]
         owner._scopes[name] = self._fn
 
     def __get__(self, obj: Any, objtype: type | None = None) -> Any:

@@ -6,6 +6,7 @@ import importlib.util
 import re
 import sys
 from pathlib import Path
+from typing import Any
 
 from forgeapi.cli.base import Command
 from forgeapi.config.layout import layout
@@ -84,18 +85,18 @@ class SeedCommand(Command):
         await Tortoise.init(config=tortoise_config)
 
     @staticmethod
-    async def _run_seeder(cls, name: str) -> None:
+    async def _run_seeder(seeder_cls, name: str) -> None:
         from forgeapi.cli import ui
 
         with ui.task(name):
-            await cls().execute()
+            await seeder_cls().execute()
 
     async def _execute(self, files: list[Path]) -> None:
         from forgeapi.cli import ui
         from forgeapi.database import Seeder
 
         for f in files:
-            spec = importlib.util.spec_from_file_location(f"_seed_{f.stem}", f)
+            spec: Any = importlib.util.spec_from_file_location(f"_seed_{f.stem}", f)
             mod = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(mod)
 
@@ -122,13 +123,13 @@ class SeedCommand(Command):
                 continue
             sub_name = f"{pkg_name}.{sibling.stem}"
             if sub_name not in sys.modules:
-                sib_spec = importlib.util.spec_from_file_location(sub_name, sibling)
+                sib_spec: Any = importlib.util.spec_from_file_location(sub_name, sibling)
                 sib_mod = importlib.util.module_from_spec(sib_spec)
                 sib_mod.__package__ = pkg_name
                 sys.modules[sub_name] = sib_mod
                 sib_spec.loader.exec_module(sib_mod)
 
-        spec = importlib.util.spec_from_file_location(
+        spec: Any = importlib.util.spec_from_file_location(
             pkg_name, init_file, submodule_search_locations=[str(seeds_dir)]
         )
         mod = importlib.util.module_from_spec(spec)

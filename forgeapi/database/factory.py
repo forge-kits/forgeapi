@@ -44,7 +44,7 @@ class _builder:
 
     def __init__(self, fn):
         self._fn = fn
-        functools.update_wrapper(self, fn)
+        functools.update_wrapper(self, fn)  # type: ignore[arg-type]
 
     def __get__(self, obj, owner):
         return functools.partial(self._fn, obj if obj is not None else owner())

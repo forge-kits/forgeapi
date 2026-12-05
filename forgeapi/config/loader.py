@@ -1,5 +1,6 @@
 import importlib.util
 from pathlib import Path
+from typing import Any
 
 from pydantic import ValidationError
 
@@ -57,7 +58,7 @@ def load_config(path: str = "") -> KitConfig:
 def _from_py_dir(directory: Path) -> KitConfig:
     from forgeapi.exceptions import ForgeAPIConfigError
 
-    raw: dict[str, dict] = {}
+    raw: dict[str, Any] = {}
     app_file = directory / "app.py"
     if app_file.exists():
         raw.update(_split_app(_load_module_dict(app_file), app_file))

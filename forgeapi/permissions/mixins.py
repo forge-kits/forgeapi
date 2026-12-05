@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Union
+from typing import Union, cast
 
 from tortoise.models import Model
 from tortoise.queryset import QuerySet
@@ -80,9 +80,10 @@ class PermissionsMixin(Model):
 
     def _clear_permission_cache(self) -> None:
         """Invalidate all in-memory permission caches on this instance."""
-        for key in list(self.__dict__):
+        state = vars(self)
+        for key in list(state):
             if key.startswith("_perm_cache_"):
-                del self.__dict__[key]
+                del state[key]
 
     # ── Permission checks ─────────────────────────────────────────────────────
 
@@ -175,7 +176,7 @@ class PermissionsMixin(Model):
         """
         _guard = _resolve_guard(self, guard)
         cache_key = f"_perm_cache_{_guard}"
-        cached = self.__dict__.get(cache_key)
+        cached = vars(self).get(cache_key)
         if cached is not None:
             return cached
 
@@ -192,18 +193,16 @@ class PermissionsMixin(Model):
             ).values_list("role_id", flat=True),
         )
 
-        direct = set(direct_names)
+        direct = set(cast("list[str]", direct_names))
         via_roles: set[str] = set()
         if role_ids:
-            via_roles = set(
-                await Permission.filter(
-                    guard=_guard,
-                    roles__id__in=list(role_ids),
-                ).values_list("name", flat=True)
-            )
+            via_roles = set(cast("list[str]", await Permission.filter(
+                guard=_guard,
+                roles__id__in=list(role_ids),
+            ).values_list("name", flat=True)))
 
         result = list(direct | via_roles)
-        self.__dict__[cache_key] = result
+        vars(self)[cache_key] = result
         return result
 
     # ── Direct permissions ────────────────────────────────────────────────────
@@ -327,12 +326,10 @@ class PermissionsMixin(Model):
 
     async def get_role_names(self) -> list[str]:
         """Return the names of all roles currently assigned to this model instance."""
-        return list(
-            await ModelHasRole.filter(
-                model_type=self._model_type,
-                model_id=self.pk,
-            ).values_list("role__name", flat=True)
-        )
+        return list(cast("list[str]", await ModelHasRole.filter(
+            model_type=self._model_type,
+            model_id=self.pk,
+        ).values_list("role__name", flat=True)))
 
     async def assign_role(self, *roles: str, guard: str | None = None) -> None:
         """Assign one or more roles to this model instance.

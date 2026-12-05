@@ -109,11 +109,11 @@ class _ImagePipeline:
             if op[0] == "resize":
                 _, w, h, crop = op
                 if crop:
-                    img = ImageOps.fit(img, (w, h), Image.LANCZOS)
+                    img = ImageOps.fit(img, (w, h), Image.Resampling.LANCZOS)
                 else:
-                    img.thumbnail((w, h), Image.LANCZOS)
+                    img.thumbnail((w, h), Image.Resampling.LANCZOS)
             elif op[0] == "thumbnail":
-                img.thumbnail((op[1], op[1]), Image.LANCZOS)
+                img.thumbnail((op[1], op[1]), Image.Resampling.LANCZOS)
             elif op[0] == "grayscale":
                 img = ImageOps.grayscale(img)
 

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import Depends, HTTPException
 from starlette.requests import HTTPConnection
 from tortoise.models import Model
@@ -51,7 +53,7 @@ def require_permission(*permissions: str, guard: str | None = None):
             ...
     """
     async def _check(request: HTTPConnection) -> Model:
-        db_user = await _resolve_db_user(request, guard)
+        db_user: Any = await _resolve_db_user(request, guard)
         if not await db_user.can(*permissions):
             raise HTTPException(status_code=403, detail="Forbidden")
         return db_user
@@ -90,7 +92,7 @@ def require_role(*roles: str, guard: str | None = None):
             ...
     """
     async def _check(request: HTTPConnection) -> Model:
-        db_user = await _resolve_db_user(request, guard)
+        db_user: Any = await _resolve_db_user(request, guard)
         if not await db_user.has_role(*roles):
             raise HTTPException(status_code=403, detail="Forbidden")
         return db_user

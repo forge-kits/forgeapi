@@ -29,7 +29,7 @@ _HOOK_PRE_SAVE = ("saving", "creating", "updating")
 _HOOK_POST_SAVE = ("saved", "created", "updated")
 
 
-def _register_observer(model_class: type, observer: ModelObserver) -> None:
+def _register_observer(model_class: type, observer: Any) -> None:     # Any: the hooks are optional, found with ``hasattr``
     """Wire all defined observer hooks to Tortoise signals."""
     from tortoise.signals import Signals
 

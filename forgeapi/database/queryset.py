@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
-from typing import Any
+from typing import Any, cast
 
 from tortoise.manager import Manager
 from tortoise.queryset import QuerySet
@@ -248,7 +248,7 @@ class ForgeQuerySet(QuerySet):
 
 class ForgeManager(Manager):
     def get_queryset(self) -> ForgeQuerySet:
-        return ForgeQuerySet(self._model)
+        return ForgeQuerySet(cast(Any, self._model))
 
 
 class SoftDeleteQuerySet(ForgeQuerySet):
@@ -259,9 +259,9 @@ class SoftDeleteQuerySet(ForgeQuerySet):
 
     def only_trashed(self) -> ForgeQuerySet:
         """Return queryset of only soft-deleted records."""
-        return ForgeQuerySet(self.model).filter(deleted_at__not_isnull=True)
+        return cast(ForgeQuerySet, ForgeQuerySet(self.model).filter(deleted_at__not_isnull=True))
 
 
 class SoftDeleteManager(Manager):
     def get_queryset(self) -> SoftDeleteQuerySet:
-        return SoftDeleteQuerySet(self._model).filter(deleted_at__isnull=True)
+        return cast(SoftDeleteQuerySet, SoftDeleteQuerySet(cast(Any, self._model)).filter(deleted_at__isnull=True))

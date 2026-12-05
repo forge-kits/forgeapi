@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from contextvars import ContextVar
-from typing import Optional
+from typing import Any, Optional
 
 from starlette.datastructures import MutableHeaders
 from starlette.requests import Request
@@ -40,7 +40,7 @@ def current_state() -> _RequestState:
 
 def _header(cookie: SessionCookie) -> str:
     response = Response()
-    options = dict(path=cookie.path, httponly=cookie.httponly, secure=cookie.secure, samesite=cookie.samesite)
+    options: dict[str, Any] = dict(path=cookie.path, httponly=cookie.httponly, secure=cookie.secure, samesite=cookie.samesite)
     if cookie.value is None:
         response.delete_cookie(cookie.name, **options)
     else:

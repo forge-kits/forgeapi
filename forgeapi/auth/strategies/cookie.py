@@ -1,4 +1,4 @@
-from typing import Optional, Union
+from typing import Literal, Optional, Union
 
 from fastapi import Request
 from starlette.requests import HTTPConnection
@@ -77,14 +77,14 @@ class CookieStrategy(AuthStrategy):
         absolute_lifetime: Optional[int] = None,
         httponly: bool = True,
         secure: bool = True,
-        samesite: str = "lax",
+        samesite: Literal["lax", "strict", "none"] = "lax",
     ) -> None:
         self._cookie_name = cookie_name
         self._lifetime = lifetime
         self._absolute_lifetime = absolute_lifetime
         self._httponly = httponly
         self._secure = secure
-        self._samesite = samesite
+        self._samesite: Literal["lax", "strict", "none"] = samesite
         self._guard = "default"
         self._store = SessionStore(session_model)
         if not secure:

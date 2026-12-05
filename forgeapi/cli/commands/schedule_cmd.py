@@ -6,6 +6,7 @@ import importlib.util
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 from forgeapi.cli.base import Command
 from forgeapi.config.layout import layout
@@ -186,7 +187,7 @@ Examples:
         if cwd not in sys.path:
             sys.path.insert(0, cwd)
 
-        spec = importlib.util.spec_from_file_location("_schedule", path)
+        spec: Any = importlib.util.spec_from_file_location("_schedule", path)
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
 

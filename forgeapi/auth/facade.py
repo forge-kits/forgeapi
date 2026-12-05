@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Callable, TYPE_CHECKING
+from typing import Any, Callable, TYPE_CHECKING
 from forgeapi.logging import log
 
 if TYPE_CHECKING:
@@ -143,7 +143,7 @@ class Auth:
 
             strategy = auth.create_strategy("cookie", {"lifetime": 7200})
         """
-        factory = self._factories.get(name) or self._builtin_strategy(name)
+        factory: Any = self._factories.get(name) or self._builtin_strategy(name)
         return factory.from_config(cfg or {})
 
     @staticmethod

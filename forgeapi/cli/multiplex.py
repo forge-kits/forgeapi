@@ -12,7 +12,7 @@ import re
 import signal
 import time
 from dataclasses import dataclass, field
-from typing import Callable
+from typing import Callable, cast
 
 #: ``emit(name, line, kind)``: ``kind`` is ``"out"`` for process output, ``"status"`` for our own notices.
 Emit = Callable[[str, str, str], None]
@@ -278,6 +278,6 @@ class Multiplexer:
             if os.name == "nt":
                 child.kill() if sig == SIGKILL else child.terminate()
             else:
-                os.killpg(child.pid, sig)
+                os.killpg(child.pid, cast(int, sig))
         except (ProcessLookupError, PermissionError):
             pass
