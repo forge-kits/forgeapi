@@ -17,6 +17,7 @@ dependencies = [
     "rich>=15.0",
     "tortoise-orm>=0.21",
     "aiosqlite>=0.21",
+    "uvicorn[standard]>=0.54",
 ]
 
 [project.optional-dependencies]
