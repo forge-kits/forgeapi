@@ -178,3 +178,57 @@ class CacheStore:
 
 
 cache_ops = CacheStore()
+
+
+class RingStore:
+    """The newest ``limit`` records of one kind, newest first."""
+
+    def __init__(self, limit: int) -> None:
+        self._items: deque[Any] = deque(maxlen=limit)
+
+    def add(self, item: Any) -> None:
+        self._items.appendleft(item)
+
+    def all(self) -> list[Any]:
+        return list(self._items)
+
+    def clear(self) -> None:
+        self._items.clear()
+
+
+@dataclass
+class ExceptionRecord:
+    """An exception that left a request unhandled."""
+
+    id: str
+    timestamp: str
+    type: str
+    message: str
+    location: str | None            # file:line of the deepest application frame
+    traceback: str
+    request: str | None             # "POST /api/v1/orders"
+    request_id: str | None
+
+
+@dataclass
+class MailRecord:
+    """A message handed to the mail driver."""
+
+    id: str
+    timestamp: str
+    subject: str
+    from_address: str
+    to: list[str]
+    cc: list[str]
+    bcc: list[str]
+    text: str | None
+    html: str | None
+    attachments: list[str]
+    duration_ms: float
+    caller: str | None
+    request: str | None
+    error: str | None = None
+
+
+exceptions = RingStore(100)
+mails = RingStore(100)

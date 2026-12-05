@@ -71,6 +71,9 @@
   details > summary { padding: 8px 14px; cursor: pointer; font-weight: 600; }
   details > table, details > .scroll table { border: 0; border-top: 1px solid var(--line); }
   details > summary .muted { font-weight: 400; margin-left: 6px; }
+  details.rgroup > summary { display: flex; align-items: center; gap: 10px; }
+  details.rgroup > summary .badge { margin: 0; }
+  details.rgroup > summary .muted { margin-left: auto; font-size: 12px; }
   details .card { padding: 12px 16px; border-top: 1px solid var(--line); }
   a { color: var(--accent); }
   .pagehead { margin-bottom: 12px; }
@@ -82,6 +85,8 @@
   table.fixed { table-layout: fixed; }
   table.fixed td { overflow-wrap: anywhere; }
   .scrollblock thead th { position: sticky; top: 0; z-index: 1; background: var(--panel); box-shadow: 0 1px 0 var(--line); }
+  th.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
+  th.sortable:hover, th[aria-sort]:not([aria-sort="none"]) { color: var(--text); }
   .tag { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; margin-right: 2px; }
   .param { color: var(--accent); }
   .gap { margin-top: 10px; }
@@ -109,6 +114,27 @@
   .rels div { padding: 2px 0; }
   .count { margin-top: 12px; display: flex; align-items: center; gap: 8px; }
   .empty { text-align: center; color: var(--muted); padding: 32px; }
+  /* a notice for failed loads: the failures are grouped by message, with the sections they hit */
+  .alert { display: flex; gap: 14px; margin: 0 0 16px; padding: 14px 16px; background: color-mix(in srgb, var(--err) 7%, var(--panel));
+           border: 1px solid color-mix(in srgb, var(--err) 40%, var(--line)); border-left: 3px solid var(--err); }
+  .alert-icon { flex: 0 0 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: var(--err);
+                color: var(--bg); font: 700 14px/1 var(--mono); }
+  .alert-body { flex: 1; min-width: 0; }
+  .alert-head { display: flex; align-items: flex-start; gap: 12px; }
+  .alert-head > div:first-child { flex: 1; min-width: 0; }
+  .alert-title { font-weight: 600; }
+  .alert-hint { margin-top: 2px; color: var(--muted); }
+  .alert-groups { margin-top: 12px; border-top: 1px solid color-mix(in srgb, var(--err) 25%, var(--line)); }
+  .alert-group { display: grid; gap: 6px; padding: 10px 0; border-bottom: 1px solid color-mix(in srgb, var(--err) 25%, var(--line)); }
+  .alert-group:last-child { border-bottom: 0; padding-bottom: 0; }
+  .alert-msg { color: var(--err); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .alert-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chip { padding: 1px 8px; font-size: 12px; background: var(--bg); border: 1px solid var(--line); color: var(--text); }
+  button.chip { cursor: pointer; font-family: var(--mono); }
+  button.chip:hover { border-color: var(--accent); }
+  button.chip.on { border-color: var(--accent); color: var(--accent); }
+  button.chip.dim { color: var(--muted); }
+  .linkbtn { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; }
   @media (max-width: 760px) {
     .kv { grid-template-columns: 1fr; }
     .app { flex-direction: column; }
@@ -125,15 +151,18 @@
   <aside class="sidebar">
     <div class="sb-brand">
       <h1>ForgeAPI</h1>
-      <div class="muted">dev tools</div>
     </div>
     <input type="search" id="filter" placeholder="Search…" aria-label="Search">
     <nav role="tablist" aria-label="Sections">
       <div class="sb-label">Inspect</div>
       <button role="tab" data-view="requests" aria-selected="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg><span>Requests</span></button>
+      <button role="tab" data-view="queries" aria-selected="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/></svg><span>Queries</span></button>
+      <button role="tab" data-view="logs" aria-selected="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg><span>Logs</span></button>
+      <button role="tab" data-view="exceptions" aria-selected="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><span>Exceptions</span></button>
       <button role="tab" data-view="routes" aria-selected="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg><span>Routes</span></button>
       <button role="tab" data-view="models" aria-selected="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg><span>Models</span></button>
       <button role="tab" data-view="broadcasts" aria-selected="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg><span>Broadcasts</span></button>
+      <button role="tab" data-view="mail" aria-selected="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg><span>Mail</span></button>
       <div class="sb-label">Background</div>
       <button role="tab" data-view="schedule" aria-selected="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg><span>Schedule</span></button>
       <button role="tab" data-view="queue" aria-selected="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 10 5-10 5L2 7z"/><path d="m2 12 10 5 10-5"/><path d="m2 17 10 5 10-5"/></svg><span>Queue</span></button>
@@ -168,10 +197,23 @@ function h(tag, props, ...kids) {
   return el;
 }
 
+// Failed loads, by API path: { message, since }.  Cleared when the same path loads again, and when the section changes.
+const problems = new Map();
+let shownSig = '';                                         // the problems drawn last, so an unchanged failure does not redraw every 2 seconds
+const problemSig = () => [...problems].map(([k, p]) => k + '|' + p.message + '|' + p.since).join(';');
+
 async function api(path, options) {
-  const res = await fetch(base + '/api/' + path, options);
-  if (!res.ok) throw new Error(res.status === 404 ? 'Not found' : 'HTTP ' + res.status);
-  return res.json();
+  try {
+    const res = await fetch(base + '/api/' + path, options);
+    if (!res.ok) throw new Error(res.status === 404 ? 'Not found' : 'HTTP ' + res.status);
+    const data = await res.json();
+    problems.delete(path);
+    return data;
+  } catch (e) {
+    const old = problems.get(path);
+    problems.set(path, { message: e.message, since: old && old.message === e.message ? old.since : Date.now() });
+    throw e;
+  }
 }
 
 const fmtMs = ms => ms === null || ms === undefined ? '' : (ms < 10 ? ms.toFixed(2) : ms.toFixed(1)) + ' ms';
@@ -181,7 +223,57 @@ const matches = (text, q) => !q || text.toLowerCase().includes(q.toLowerCase());
 // Replace the children of `el`.  Arrays are flattened and null/false are skipped, as in h().
 const put = (el, ...nodes) => el.replaceChildren(...nodes.flat(Infinity).filter(n => n !== null && n !== undefined && n !== false));
 const show = (...nodes) => put(main, ...nodes);
-const failed = (name, e) => { if (view === name) show(h('div', { class: 'empty' }, 'Could not load: ' + e.message)); };
+
+// Sortable columns: a click sorts by the column (the first click: biggest or newest first), another click turns it round.
+const sorts = {};                                          // view -> { key, dir }; without an entry the list keeps the server's order (newest first)
+function sortHead(name, label, key, redraw, cls) {
+  const s = sorts[name], active = !!s && s.key === key;
+  return h('th', { class: 'sortable ' + (cls || ''), 'aria-sort': active ? (s.dir === 'asc' ? 'ascending' : 'descending') : 'none',
+                   onclick: () => { sorts[name] = { key, dir: active && s.dir === 'desc' ? 'asc' : 'desc' }; redraw(); } },
+              label + (active ? (s.dir === 'asc' ? ' ▲' : ' ▼') : ''));
+}
+function sortRows(name, rows, getters) {
+  const s = sorts[name];
+  if (!s) return rows;
+  const sign = s.dir === 'asc' ? 1 : -1;
+  return [...rows].sort((a, b) => sign * (getters[s.key](a) - getters[s.key](b)));
+}
+const isNetwork = m => /failed to fetch|networkerror|load failed|network request failed/i.test(m);   // Chrome, Firefox, Safari
+const sourceLabel = path => path.startsWith('requests/') ? 'Request ' + decodeURIComponent(path.slice(9)).slice(0, 8)
+  : path.charAt(0).toUpperCase() + path.slice(1);
+
+function problemBlock(retry) {                             // all current failures in one notice, grouped by message
+  const groups = new Map();
+  for (const [path, p] of problems) {
+    if (!groups.has(p.message)) groups.set(p.message, []);
+    groups.get(p.message).push([path, p]);
+  }
+  const offline = [...groups.keys()].some(isNetwork);
+  const button = h('button', { class: 'btn', onclick: ev => { ev.target.disabled = true; ev.target.textContent = 'Retrying…'; retry(); } }, 'Retry');
+  return h('div', { class: 'alert', role: 'alert' },
+    h('div', { class: 'alert-icon', 'aria-hidden': 'true' }, '!'),
+    h('div', { class: 'alert-body' },
+      h('div', { class: 'alert-head' },
+        h('div', {},
+          h('div', { class: 'alert-title' }, offline ? 'Cannot reach the server' : 'Could not load the data'),
+          h('div', { class: 'alert-hint' }, offline
+            ? 'The server is stopped or restarting. Live sections reconnect on their own, or press Retry.'
+            : plural(problems.size, 'request') + ' failed. Press Retry to ask again.')),
+        button),
+      h('div', { class: 'alert-groups' }, [...groups].map(([message, items]) => h('div', { class: 'alert-group' },
+        h('div', { class: 'alert-msg mono' }, message, h('span', { class: 'badge' }, '×' + items.length),
+          h('span', { class: 'muted' }, 'since ' + new Date(Math.min(...items.map(([, p]) => p.since))).toLocaleTimeString())),
+        h('div', { class: 'alert-chips' }, items.slice(0, 8).map(([path]) => h('span', { class: 'chip mono' }, sourceLabel(path))),
+          items.length > 8 ? h('span', { class: 'muted' }, '+' + (items.length - 8) + ' more') : null))))));
+}
+
+const failed = name => {
+  if (view !== name) return;
+  const sig = problemSig();
+  if (sig === shownSig && main.querySelector('.alert')) return;     // the same failure is already on screen
+  shownSig = sig;
+  show(h('div', { class: 'pagehead' }, h('h2', {}, sourceLabel(name))), problemBlock(() => render()));
+};
 
 /* ---------- Requests ---------- */
 
@@ -202,8 +294,9 @@ function fold(id, key, title, openByDefault, ...body) {   // a section of an ope
            h('summary', {}, title), ...body);
 }
 
-function requestDetail(r) {
-  if (r.error) return h('div', { class: 'rd err' }, 'Could not load: ' + r.error);
+function requestDetail(r, id) {
+  if (r.error) return h('div', { class: 'rd muted' }, 'Details not loaded (see the notice above). ',
+    h('button', { class: 'linkbtn', onclick: () => { requestDetails.delete(id); renderRequests(); loadRequestDetail(id); } }, 'Retry'));
   const url = r.path + (r.query_string ? '?' + r.query_string : '');
   const headers = Object.entries(r.headers);
   return h('div', { class: 'rd' },
@@ -227,7 +320,8 @@ function requestDetail(r) {
 }
 
 async function loadRequestDetail(id) {
-  if (requestDetails.has(id)) return;
+  const cached = requestDetails.get(id);
+  if (cached && !cached.error) return;                      // a failed load is tried again
   try { requestDetails.set(id, await api('requests/' + encodeURIComponent(id))); }
   catch (e) { requestDetails.set(id, { error: e.message }); }
   renderRequests();
@@ -251,32 +345,46 @@ function requestRow(r) {
     h('td', { class: 'num' }, r.logs || '-'));
   if (!open) return row;
   const detail = requestDetails.get(r.id);
-  return [row, h('tr', { class: 'rdetail' }, h('td', { colspan: '7' }, detail ? requestDetail(detail) : h('div', { class: 'rd muted' }, 'Loading…')))];
+  return [row, h('tr', { class: 'rdetail' }, h('td', { colspan: '7' }, detail ? requestDetail(detail, r.id) : h('div', { class: 'rd muted' }, 'Loading…')))];
 }
 
 function renderRequests() {
   if (view !== 'requests') return;
   const q = filterInput.value;
-  const rows = requestRows.filter(r => matches(r.method + ' ' + r.path + ' ' + r.status, q));
+  const rows = sortRows('requests', requestRows.filter(r => matches(r.method + ' ' + r.path + ' ' + r.status, q)),
+                        { time: r => Date.parse(r.timestamp), took: r => r.duration_ms ?? -1 });
   const before = main.querySelector('.scrollblock');
   const scrolled = before ? before.scrollTop : 0;           // keep the place when a row opens or the list refreshes
+  shownSig = problemSig();
   show(h('div', { class: 'pagehead' }, h('h2', {}, 'Requests')),
+    problems.size ? problemBlock(retryRequests) : null,
     rows.length === 0 ? h('div', { class: 'empty' }, 'No requests yet. Call your API and they appear here.')
       : h('div', { class: 'scrollblock' }, h('table', { class: 'fixed' },
           h('colgroup', {}, ['110px', '116px', '', '80px', '110px', '120px', '70px'].map(w => h('col', w ? { style: 'width:' + w } : {}))),
-          h('thead', {}, h('tr', {}, ['Time', 'Method', 'Path', 'Status', 'Time taken', 'SQL', 'Logs']
-            .map((t, i) => h('th', { class: i >= 3 ? 'num' : '' }, t)))),
+          h('thead', {}, h('tr', {}, [sortHead('requests', 'Time', 'time', renderRequests), h('th', {}, 'Method'), h('th', {}, 'Path'),
+            h('th', { class: 'num' }, 'Status'), sortHead('requests', 'Time taken', 'took', renderRequests, 'num'),
+            h('th', { class: 'num' }, 'SQL'), h('th', { class: 'num' }, 'Logs')])),
           h('tbody', {}, rows.map(requestRow)))));
   const block = main.querySelector('.scrollblock');
   if (block) block.scrollTop = scrolled;
 }
 
+function retryRequests() {                                  // ask again for the list and for every detail that failed
+  for (const [id, d] of requestDetails) if (d.error) requestDetails.delete(id);
+  loadRequests(true);
+}
+
 async function loadRequests(force) {
   let rows;
-  try { rows = await api('requests'); } catch (e) { return failed('requests', e); }
+  try { rows = await api('requests'); }
+  catch (e) {
+    if (!requestRows.length) return failed('requests');
+    if (view === 'requests' && shownSig !== problemSig()) renderRequests();   // keep the rows, add the notice above them
+    return;
+  }
   if (view !== 'requests') return;
   const signature = rows.map(r => r.id).join();
-  if (!force && signature === listSignature) return;       // nothing new: do not redraw
+  if (!force && signature === listSignature && shownSig === problemSig()) return;       // nothing new: do not redraw
   listSignature = signature;
   requestRows = rows;
   renderRequests();
@@ -374,21 +482,47 @@ function routeRow(r) {
   return open ? [row, h('tr', { class: 'rdetail' }, h('td', { colspan: '7' }, routeDetail(r)))] : row;
 }
 
+const collapsedRoutes = new Set();                          // groups the user folded: "<controller>|<module>"
+const routeGroup = r => (r.controller || '') + '|' + (r.module || '');
+
+function routeGroupBlock(g, forceOpen) {             // one controller (or the plain functions of one module) with its routes
+  const open = forceOpen || !collapsedRoutes.has(g.key);
+  const head = ['Method', 'URL', 'Handler', 'Access', 'Status', 'Calls', 'Avg time'];
+  return h('details', { class: 'rgroup', ...(open ? { open: '' } : {}),
+                        ontoggle: e => { if (!forceOpen) { e.target.open ? collapsedRoutes.delete(g.key) : collapsedRoutes.add(g.key); } } },
+    h('summary', {}, h('span', { class: 'mono' }, g.controller || 'Functions'),
+      h('span', { class: 'badge' }, g.rows.length),
+      h('span', { class: 'muted mono' }, g.module || '')),
+    scroll(h('table', { class: 'fixed' },
+      h('colgroup', {}, ['130px', '', '', '110px', '80px', '70px', '100px'].map(w => h('col', w ? { style: 'width:' + w } : {}))),
+      h('thead', {}, h('tr', {}, head.map((t, i) => h('th', { class: i >= 4 ? 'num' : '' }, t)))),
+      h('tbody', {}, g.rows.map(routeRow)))));
+}
+
 function renderRoutes() {
   if (view !== 'routes') return;
   const q = filterInput.value;
   const shown = routeRows
     .filter(r => matches([r.methods.join(' '), r.path, r.controller, r.handler, r.summary, r.tags.join(' ')].join(' '), q))
     .sort((a, b) => a.path.localeCompare(b.path) || a.methods[0].localeCompare(b.methods[0]));
-  const head = ['Method', 'URL', 'Handler', 'Access', 'Status', 'Calls', 'Avg time'];
-  show(h('div', { class: 'pagehead' }, h('h2', {}, 'Routes'), h('div', { class: 'muted' }, 'Click a route for its input, output, access and recent requests.')),
+  const groups = new Map();
+  for (const r of shown) {
+    const key = routeGroup(r);
+    if (!groups.has(key)) groups.set(key, { key, controller: r.controller, module: r.module, rows: [] });
+    groups.get(key).rows.push(r);
+  }
+  const list = [...groups.values()].sort((a, b) => (!a.controller - !b.controller) || (a.controller || a.module || '').localeCompare(b.controller || b.module || ''));
+  const setAll = fold => { fold ? groups.forEach(g => collapsedRoutes.add(g.key)) : collapsedRoutes.clear(); renderRoutes(); };
+  show(h('div', { class: 'pagehead' }, h('h2', {}, 'Routes'),
+          h('div', { class: 'muted' }, plural(shown.length, 'route') + ' in ' + plural(list.length, 'group') + '. Click a route for its input, output, access and recent requests.  ',
+            h('button', { class: 'linkbtn', onclick: () => setAll(false) }, 'Expand all'), ' · ',
+            h('button', { class: 'linkbtn', onclick: () => setAll(true) }, 'Collapse all'))),
     shown.length === 0 ? h('div', { class: 'empty' }, routeRows.length === 0 ? 'No routes.' : 'No routes match.')
-      : scroll(h('table', {}, h('thead', {}, h('tr', {}, head.map((t, i) => h('th', { class: i >= 4 ? 'num' : '' }, t)))),
-                              h('tbody', {}, shown.map(routeRow)))));
+      : list.map(g => routeGroupBlock(g, q !== '')));    // a search opens every group that has a match
 }
 
 async function loadRoutes() {
-  try { routeRows = await api('routes'); } catch (e) { return failed('routes', e); }
+  try { routeRows = await api('routes'); } catch (e) { return failed('routes'); }
   renderRoutes();
 }
 
@@ -454,12 +588,18 @@ function countButton(m) {
   return h('div', { class: 'count' }, btn, out);
 }
 
-function modelCard(m) {
+const openModels = new Set();                               // models the user opened (closed by default: there are many fields)
+let modelRows = [], modelDatabases = [];
+
+function modelCard(m, forceOpen) {
   const relations = m.fields.filter(f => RELATION_KINDS.includes(f.kind));
-  return h('details', { id: 'model-' + m.name },
-    h('summary', {}, m.name, ' ', h('span', { class: 'muted mono' },
-      qualified(m) + ' · ' + plural(m.fields.length, 'field') + ' · ' + plural(relations.length, 'relation')),
-      m.policy ? [' ', h('span', { class: 'badge locked' }, 'policy ' + m.policy)] : null),
+  const open = forceOpen || openModels.has(m.name);
+  return h('details', { class: 'rgroup', id: 'model-' + m.name, ...(open ? { open: '' } : {}),
+                        ontoggle: e => { if (!forceOpen) { e.target.open ? openModels.add(m.name) : openModels.delete(m.name); } } },
+    h('summary', {}, h('span', { class: 'mono' }, m.name),
+      h('span', { class: 'badge' }, m.fields.length),
+      m.policy ? h('span', { class: 'badge locked' }, 'policy ' + m.policy) : null,
+      h('span', { class: 'muted mono' }, qualified(m) + ' · ' + plural(relations.length, 'relation'))),
     h('div', { class: 'card' },
       h('div', { class: 'kv' }, metaRows(m).map(([k, v]) => [h('div', {}, k), h('div', { class: 'mono' }, v)])),
       relations.length ? h('div', { class: 'rels' }, h('h3', {}, 'Relations'),
@@ -480,21 +620,29 @@ function schemaGroups(models) {                            // PostgreSQL: one se
   return [...groups.entries()].sort(([a], [b]) => (a === 'public' ? -1 : b === 'public' ? 1 : a.localeCompare(b)));
 }
 
-async function loadModels() {
-  let rows, databases;
-  try { [rows, databases] = await Promise.all([api('models'), api('database').catch(() => [])]); } catch (e) { return failed('models', e); }
+function renderModels() {
   if (view !== 'models') return;
   const q = filterInput.value;
-  const shown = rows.filter(m => matches([m.name, m.table, m.schema, m.app, ...m.fields.map(f => f.name)].join(' '), q));
+  const shown = modelRows.filter(m => matches([m.name, m.table, m.schema, m.app, ...m.fields.map(f => f.name)].join(' '), q));
+  const card = m => modelCard(m, q !== '');                  // a search opens every model that has a match
   const body = shown.some(m => m.schema)
     ? schemaGroups(shown).map(([name, list]) => h('div', { class: 'schema' },
         h('h3', { class: 'schemahead' }, 'Schema ', h('span', { class: 'mono' }, name), ' ', h('span', { class: 'muted' }, plural(list.length, 'model'))),
-        list.map(modelCard)))
-    : shown.map(modelCard);
+        list.map(card)))
+    : shown.map(card);
+  const setAll = open => { open ? shown.forEach(m => openModels.add(m.name)) : openModels.clear(); renderModels(); };
   show(h('div', { class: 'pagehead' }, h('h2', {}, 'Models'),
-          databases.map(c => h('div', { class: 'muted mono' }, c.dialect + ' · connection ' + c.name + (c.target ? ' · ' + c.target : '')))),
-    rows.length === 0 ? h('div', { class: 'empty' }, 'No models. Tortoise may not be initialised yet.')
+          modelDatabases.map(c => h('div', { class: 'muted mono' }, c.dialect + ' · connection ' + c.name + (c.target ? ' · ' + c.target : ''))),
+          modelRows.length ? h('div', { class: 'muted' }, plural(shown.length, 'model') + '.  ',
+            h('button', { class: 'linkbtn', onclick: () => setAll(true) }, 'Expand all'), ' · ',
+            h('button', { class: 'linkbtn', onclick: () => setAll(false) }, 'Collapse all')) : null),
+    modelRows.length === 0 ? h('div', { class: 'empty' }, 'No models. Tortoise may not be initialised yet.')
       : shown.length === 0 ? h('div', { class: 'empty' }, 'No models match.') : body);
+}
+
+async function loadModels() {
+  try { [modelRows, modelDatabases] = await Promise.all([api('models'), api('database').catch(() => [])]); } catch (e) { return failed('models'); }
+  renderModels();
 }
 
 /* ---------- Broadcasts ---------- */
@@ -505,14 +653,30 @@ const openChannels = new Set(), openEvents = new Set();      // expanded rows
 const shortName = handler => handler.split('.').pop();
 const place = x => x.file ? x.file + (x.line ? ':' + x.line : '') : '';
 
+const CHANNEL_EVENTS_SHOWN = 5;
+const payloadText = p => typeof p === 'string' ? p : JSON.stringify(p, null, 2);
+
+function recentEvents(c) {                                  // the newest events of the channel with their data
+  const list = broadcastData.events.filter(e => e.channel === c.channel);
+  if (list.length === 0) return h('span', { class: 'muted' }, 'No event seen yet.');
+  return [list.slice(0, CHANNEL_EVENTS_SHOWN).map(e => h('div', { class: 'item' },
+            h('div', {}, h('span', { class: 'muted' }, when(e.timestamp) + '  '), eventResult(e),
+              h('span', { class: 'muted mono' }, '  ' + (e.local ? (e.sender || 'unknown place') : 'by another process'))),
+            h('pre', {}, payloadText(e.payload)))),
+          list.length > CHANNEL_EVENTS_SHOWN ? h('div', { class: 'muted' }, 'Newest ' + CHANNEL_EVENTS_SHOWN + ' of ' + list.length + ' kept. All are in Events below.') : null];
+}
+
 function channelDetail(c) {
   return h('div', { class: 'rd' },
+    detailSection('Recent events (data sent)', recentEvents(c)),
     detailSection('Listeners (' + c.listeners.length + ')', c.listeners.length
       ? c.listeners.map(l => h('div', {}, h('span', { class: 'mono' }, l.handler), h('span', { class: 'muted' }, '   ' + place(l))))
       : h('span', { class: 'warn' }, c.events ? 'Nobody listens: these events are lost.' : 'Nobody listens.')),
     detailSection('Senders (seen since the server started)', c.senders.length
       ? c.senders.map(s => h('div', {}, h('span', { class: 'mono' }, s.where), h('span', { class: 'muted' }, '   ' + plural(s.count, 'event'))))
-      : h('span', { class: 'muted' }, 'No event seen yet.')));
+      : h('span', { class: 'muted' }, 'No event seen yet.')),
+    c.in_code.length ? detailSection('Found in the code, not seen running yet',
+      c.in_code.map(w => h('div', { class: 'mono' }, w))) : null);
 }
 
 function channelRow(c) {
@@ -520,7 +684,8 @@ function channelRow(c) {
   const row = h('tr', { class: 'row' + (open ? ' sel' : ''), onclick: () => { open ? openChannels.delete(c.channel) : openChannels.add(c.channel); renderBroadcasts(); } },
     h('td', { class: 'mono' }, c.channel),
     h('td', { class: c.listeners.length ? '' : 'warn' }, c.listeners.length ? plural(c.listeners.length, 'listener') : 'no listeners'),
-    h('td', { class: c.senders.length ? '' : 'muted' }, c.senders.length ? plural(c.senders.length, 'sender') : 'none seen'),
+    h('td', { class: c.senders.length ? '' : 'muted' }, c.senders.length ? plural(c.senders.length, 'sender') : 'none seen',
+        c.in_code.length ? h('span', { class: 'muted' }, (c.senders.length ? ' · +' : ' · ') + c.in_code.length + ' in code') : null),
     h('td', { class: 'num' }, c.events || '–'),
     h('td', { class: 'num ' + (c.errors ? 'err' : '') }, c.events ? c.errors : '–'),
     h('td', { class: 'num muted' }, c.last_at ? new Date(c.last_at).toLocaleTimeString() : '–'));
@@ -583,7 +748,7 @@ function renderBroadcasts() {
 
 async function loadBroadcasts(force) {
   let data;
-  try { data = await api('broadcasts'); } catch (e) { return failed('broadcasts', e); }
+  try { data = await api('broadcasts'); } catch (e) { return failed('broadcasts'); }
   const json = JSON.stringify(data);
   if (!force && json === broadcastJson) return;               // nothing new: do not redraw
   broadcastJson = json; broadcastData = data;
@@ -597,7 +762,7 @@ function polled(name, render) {
   const state = { data: null, json: '' };
   state.load = async force => {
     let data;
-    try { data = await api(name); } catch (e) { return failed(name, e); }
+    try { data = await api(name); } catch (e) { return failed(name); }
     const json = JSON.stringify(data);
     if (!force && json === state.json) return;
     state.json = json; state.data = data;
@@ -613,7 +778,7 @@ function expandable(key, columns, cells, detail, redraw) {
   const row = h('tr', { class: 'row' + (open ? ' sel' : ''), onclick: () => { open ? chosen.delete(key) : chosen.add(key); redraw(); } }, cells);
   return open ? [row, h('tr', { class: 'rdetail' }, h('td', { colspan: String(columns) }, detail()))] : row;
 }
-const grid = (heads, rows, numeric = []) => scroll(h('table', {}, h('thead', {}, h('tr', {}, heads.map((t, i) => h('th', { class: numeric.includes(i) ? 'num' : '' }, t)))), h('tbody', {}, rows)));   // numeric: right-aligned columns
+const grid = (heads, rows, numeric = []) => scroll(h('table', {}, h('thead', {}, h('tr', {}, heads.map((t, i) => t.nodeType ? t : h('th', { class: numeric.includes(i) ? 'num' : '' }, t)))), h('tbody', {}, rows)));   // numeric: right-aligned columns
 
 /* Schedule */
 
@@ -704,10 +869,17 @@ const queue = polled('queue', renderQueue);
 
 /* Cache */
 
+const CACHE_OPS = {                                         // what each call of the Cache facade does
+  get: 'reads a value', set: 'stores a value', put: 'stores a value (same as set)', remember: 'reads; if the key is empty, computes the value and stores it',
+  forget: 'deletes a key', flush: 'deletes every key', has: 'checks that a key exists', missing: 'checks that a key does not exist',
+  pull: 'reads a value and deletes it', increment: 'adds to a number', decrement: 'subtracts from a number', forever: 'stores a value with no expiry',
+};
+let cacheOp = '';                                           // the operation the list is narrowed to ('' for all)
+
 function opResult(op) {
   if (op.error) return h('span', { class: 'err' }, op.error);
   if (op.hit === true) return h('span', { class: 'ok' }, 'hit');
-  if (op.hit === false) return h('span', { class: 'warn' }, 'miss');
+  if (op.hit === false) return h('span', { class: 'warn' }, op.op === 'remember' ? 'miss: computed and stored' : 'miss');
   return op.ttl !== null ? h('span', { class: 'muted' }, 'ttl ' + op.ttl + ' s') : h('span', { class: 'muted' }, '–');
 }
 
@@ -716,42 +888,181 @@ function renderCache() {
   if (!c || view !== 'cache') return;
   const q = filterInput.value;
   const keys = c.keys.filter(k => matches(k.key, q));
-  const ops = c.ops.filter(o => matches(o.op + ' ' + o.key, q));
+  const ops = c.ops.filter(o => (!cacheOp || o.op === cacheOp) && matches(o.op + ' ' + o.key, q));
+  const seen = {};
+  for (const o of c.ops) seen[o.op] = (seen[o.op] || 0) + 1;
+  const chips = [...new Set(['get', 'set', 'remember', 'forget', 'has', ...Object.keys(seen)])];
   const info = c.info, st = c.stats;
   show(h('div', { class: 'pagehead' }, h('h2', {}, 'Cache'),
           h('div', { class: 'muted mono' }, [info.driver, info.prefix && 'prefix "' + info.prefix + '"', info.ttl !== null && 'default ttl ' + info.ttl + ' s'].filter(Boolean).join(' · ')),
           h('div', { class: 'muted mono' }, st.reads ? 'reads ' + st.reads + ' · hits ' + st.hits + ' · misses ' + st.misses + ' · hit rate ' + st.hit_rate + '%' : 'No cache reads seen since the server started.'),
           c.keys_error ? note('Keys are not shown: ' + c.keys_error, 'warn') : null),
     h('h3', { class: 'schemahead' }, 'Keys' + (c.total ? ' (' + c.total + (c.total > c.keys.length ? ', first ' + c.keys.length : '') + ')' : '')),
+    note('What is stored right now.'),
     keys.length === 0 ? h('div', { class: 'empty' }, c.keys.length ? 'No keys match.' : 'Nothing is cached.')
       : grid(['Key', 'Size', 'Expires'], keys.map(k => expandable('cache:key:' + k.key, 3, [
           h('td', { class: 'mono' }, k.key, k.expired ? h('span', { class: 'warn' }, '  expired') : null), h('td', { class: 'muted mono' }, k.size + ' B'),
           h('td', {}, k.expires_in || 'never', k.expires ? h('div', { class: 'muted mono' }, k.expires) : null)],
           () => h('div', { class: 'rd' }, detailSection('Value', h('pre', {}, typeof k.value === 'string' ? k.value : JSON.stringify(k.value, null, 2)))), renderCache))),
     h('h3', { class: 'schemahead' }, 'Operations'),
+    note('Calls the app made through Cache since the server started, newest first (the last ' + c.ops_limit + ' are kept). Reads show hit or miss, writes show the lifetime. '
+         + 'remember is one row: hit means the key was there, miss means the value was computed and stored. '
+         + 'Not listed: calls made by other processes (the queue worker, the scheduler) and code that uses the driver, Redis or the table directly.'),
+    h('div', { class: 'alert-chips gap' },
+      h('button', { class: 'chip' + (cacheOp ? '' : ' on'), onclick: () => { cacheOp = ''; renderCache(); } }, 'all ' + c.ops.length),
+      chips.map(k => h('button', { class: 'chip' + (cacheOp === k ? ' on' : '') + (seen[k] ? '' : ' dim'), title: CACHE_OPS[k] || k,
+                                   onclick: () => { cacheOp = cacheOp === k ? '' : k; renderCache(); } }, k + ' ' + (seen[k] || 0)))),
     ops.length === 0 ? h('div', { class: 'empty' }, c.ops.length ? 'No operations match.' : 'No cache calls yet. They appear when the app uses Cache.')
       : grid(['Time', 'Operation', 'Key', 'Result', 'Time taken', 'From'], ops.map(o => h('tr', {},
-          h('td', { class: 'muted' }, new Date(o.timestamp).toLocaleTimeString()), h('td', {}, h('span', { class: 'badge' }, o.op)),
+          h('td', { class: 'muted' }, new Date(o.timestamp).toLocaleTimeString()), h('td', {}, h('span', { class: 'badge', title: CACHE_OPS[o.op] || o.op }, o.op)),
           h('td', { class: 'mono' }, o.key), h('td', {}, opResult(o)), h('td', { class: 'num' }, fmtMs(o.duration_ms)),
           h('td', {}, h('span', { class: 'mono' }, o.caller || 'unknown'), o.request ? h('div', { class: 'muted' }, o.request) : null))), [4]));
 }
 const cache = polled('cache', renderCache);
 
+/* ---------- Activity: Queries, Logs, Exceptions, Mail ---------- */
+
+const when = ts => new Date(ts).toLocaleTimeString();
+const levelClass = level => /ERROR|CRITICAL/.test(level) ? 'err' : level === 'WARNING' ? 'warn' : '';
+const clip1 = (text, n) => { const t = String(text).replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n) + '…' : t; };
+function openRequest(id) {                                  // jump to Requests with this request opened
+  document.querySelector('nav button[data-view="requests"]').click();
+  openRequests.add(id);
+  loadRequests(true);
+}
+const fromRequest = x => x.request_id
+  ? h('div', {}, h('span', { class: 'muted' }, x.request + '  '), h('button', { class: 'linkbtn', onclick: () => openRequest(x.request_id) }, 'open request'))
+  : null;
+
+/* Queries */
+
+const SLOW_QUERY_MS = 100;
+
+function queryDetail(x) {
+  return h('div', { class: 'rd' },
+    detailSection('SQL', h('pre', {}, x.sql)),
+    x.params === null ? null : detailSection('Parameters', h('pre', {}, JSON.stringify(x.params))),
+    detailSection('Where', kv([['Time taken', fmtMs(x.duration_ms)], ['From', x.location], ['Request', x.request]]), fromRequest(x)));
+}
+
+function renderQueries() {
+  const d = queries.data;
+  if (!d || view !== 'queries') return;
+  const q = filterInput.value;
+  const same = new Map();                                   // the same SQL several times in one request: a sign of N+1
+  for (const x of d.queries) { const k = x.request_id + '\0' + x.sql; same.set(k, (same.get(k) || 0) + 1); }
+  const repeated = [...same.values()].filter(n => n > 1).length;
+  const slow = d.queries.filter(x => x.duration_ms >= SLOW_QUERY_MS).length;
+  const rows = sortRows('queries', d.queries.filter(x => matches(x.sql + ' ' + x.request + ' ' + x.location, q)),
+                        { time: x => Date.parse(x.request_time), took: x => x.duration_ms });
+  show(h('div', { class: 'pagehead' }, h('h2', {}, 'Queries'),
+          h('div', { class: 'muted mono' }, plural(d.total, 'query', 'queries') + ' · ' + fmtMs(d.total_ms) + ' · slow (' + SLOW_QUERY_MS + ' ms and more) ' + slow
+            + ' · repeated within a request ' + repeated + (d.total > d.queries.length ? ' · newest ' + d.queries.length + ' shown' : ''))),
+    rows.length === 0 ? h('div', { class: 'empty' }, d.queries.length ? 'No queries match.' : 'No queries yet. They appear when a request uses the database.')
+      : grid([sortHead('queries', 'Time', 'time', renderQueries), sortHead('queries', 'Time taken', 'took', renderQueries, 'num'), 'SQL', 'Request'], rows.map(x => expandable('queries:' + x.request_id + ':' + x.n, 4, [
+          h('td', { class: 'muted' }, when(x.request_time)),
+          h('td', { class: 'num ' + slowClass(x.duration_ms, SLOW_QUERY_MS) }, fmtMs(x.duration_ms)),
+          h('td', { class: 'mono' }, clip1(x.sql, 140), same.get(x.request_id + '\0' + x.sql) > 1 ? h('span', { class: 'badge warn' }, '×' + same.get(x.request_id + '\0' + x.sql)) : null),
+          h('td', { class: 'muted' }, x.request)], () => queryDetail(x), renderQueries)), [1]));
+}
+const queries = polled('queries', renderQueries);
+
+/* Logs */
+
+function renderLogs() {
+  const d = logs.data;
+  if (!d || view !== 'logs') return;
+  const q = filterInput.value;
+  const rows = d.logs.filter(x => matches(x.level + ' ' + x.logger + ' ' + x.message + ' ' + x.request, q));
+  show(h('div', { class: 'pagehead' }, h('h2', {}, 'Logs'),
+          h('div', { class: 'muted mono' }, plural(d.total, 'line') + ' from the recorded requests' + (d.total > d.logs.length ? ' · newest ' + d.logs.length + ' shown' : '')),
+          note('Lines logged outside a request (the queue worker, the scheduler) are in the terminal tabs, not here.')),
+    rows.length === 0 ? h('div', { class: 'empty' }, d.logs.length ? 'No log lines match.' : 'No log lines yet.')
+      : grid(['Time', 'Level', 'Logger', 'Message', 'Request'], rows.map(x => expandable('logs:' + x.request_id + ':' + x.n, 5, [
+          h('td', { class: 'muted' }, x.time || when(x.request_time)),
+          h('td', {}, h('span', { class: 'badge ' + levelClass(x.level) }, x.level)),
+          h('td', { class: 'muted mono' }, x.logger),
+          h('td', { class: 'mono' }, clip1(x.message, 160)),
+          h('td', { class: 'muted' }, x.request)],
+          () => h('div', { class: 'rd' }, detailSection('Message', h('pre', {}, x.message)), detailSection('Request', fromRequest(x))), renderLogs))));
+}
+const logs = polled('logs', renderLogs);
+
+/* Exceptions */
+
+function renderExceptions() {
+  const list = exceptions.data;
+  if (!list || view !== 'exceptions') return;
+  const q = filterInput.value;
+  const groups = new Map();                                 // the same type from the same place is one problem
+  for (const x of list) {
+    const k = x.type + '|' + x.location;
+    if (!groups.has(k)) groups.set(k, { key: k, latest: x, count: 0 });
+    groups.get(k).count++;
+  }
+  const rows = [...groups.values()].filter(g => matches(g.latest.type + ' ' + g.latest.message + ' ' + (g.latest.location || '') + ' ' + (g.latest.request || ''), q));
+  show(h('div', { class: 'pagehead' }, h('h2', {}, 'Exceptions'),
+          h('div', { class: 'muted mono' }, plural(list.length, 'exception') + ' · ' + plural(groups.size, 'kind')),
+          note('Only exceptions that no handler caught (the ones that end in a 500).')),
+    rows.length === 0 ? h('div', { class: 'empty' }, list.length ? 'No exceptions match.' : 'No exceptions. Good.')
+      : grid(['Last seen', 'Exception', 'From', 'Times'], rows.map(g => expandable('exceptions:' + g.key, 4, [
+          h('td', { class: 'muted' }, when(g.latest.timestamp)),
+          h('td', {}, h('span', { class: 'err mono' }, g.latest.type), h('div', { class: 'mono' }, clip1(g.latest.message, 160))),
+          h('td', { class: 'muted mono' }, g.latest.location || 'unknown'),
+          h('td', { class: 'num' }, g.count)],
+          () => h('div', { class: 'rd' }, detailSection('Traceback', h('pre', {}, g.latest.traceback)),
+                  detailSection('Request', fromRequest(g.latest))), renderExceptions)), [3]));
+}
+const exceptions = polled('exceptions', renderExceptions);
+
+/* Mail */
+
+function mailDetail(m) {
+  return h('div', { class: 'rd' },
+    detailSection('Message', kv([['From', m.from_address], ['To', m.to.join(', ')], m.cc.length ? ['Cc', m.cc.join(', ')] : null,
+                                 m.bcc.length ? ['Bcc', m.bcc.join(', ')] : null, ['Attachments', m.attachments.join(', ') || '–'],
+                                 ['Time taken', fmtMs(m.duration_ms)], ['From code', m.caller || 'unknown']].filter(Boolean))),
+    m.error ? detailSection('Error', h('pre', {}, m.error)) : null,
+    m.text ? detailSection('Text', h('pre', {}, m.text)) : null,
+    m.html ? detailSection('HTML (source)', h('pre', {}, m.html)) : null,
+    m.request ? detailSection('Request', h('div', { class: 'muted' }, m.request)) : null);
+}
+
+function renderMail() {
+  const list = mail.data;
+  if (!list || view !== 'mail') return;
+  const q = filterInput.value;
+  const rows = list.filter(m => matches(m.subject + ' ' + m.to.join(' ') + ' ' + m.from_address, q));
+  show(h('div', { class: 'pagehead' }, h('h2', {}, 'Mail'),
+          h('div', { class: 'muted mono' }, plural(list.length, 'message') + ' handed to the mail driver'),
+          note('Mail sent by the queue worker runs in another process and is not listed here.')),
+    rows.length === 0 ? h('div', { class: 'empty' }, list.length ? 'No messages match.' : 'No mail yet. It appears when the app calls Mail.send().')
+      : grid(['Time', 'Subject', 'To', 'Result', 'Time taken'], rows.map(m => expandable('mail:' + m.id, 5, [
+          h('td', { class: 'muted' }, when(m.timestamp)), h('td', {}, m.subject),
+          h('td', { class: 'mono' }, m.to.join(', ')),
+          h('td', {}, m.error ? h('span', { class: 'err' }, 'failed') : h('span', { class: 'ok' }, 'sent')),
+          h('td', { class: 'num' }, fmtMs(m.duration_ms))], () => mailDetail(m), renderMail)), [4]));
+}
+const mail = polled('mail', renderMail);
+
 /* ---------- Shell ---------- */
 
+const clearable = { requests: 'requests', queries: 'requests', logs: 'requests', broadcasts: 'broadcasts', cache: 'cache', exceptions: 'exceptions', mail: 'mail' };
 const loaders = { requests: () => loadRequests(true), routes: loadRoutes, models: loadModels, broadcasts: () => loadBroadcasts(true),
-                  schedule: () => schedule.load(true), queue: () => queue.load(true), cache: () => cache.load(true) };
+                  schedule: () => schedule.load(true), queue: () => queue.load(true), cache: () => cache.load(true),
+                  queries: () => queries.load(true), logs: () => logs.load(true), exceptions: () => exceptions.load(true), mail: () => mail.load(true) };
 function render() { listSignature = ''; loaders[view](); }
 
 document.querySelectorAll('nav button').forEach(btn => btn.addEventListener('click', () => {
   view = btn.dataset.view;
+  problems.clear(); shownSig = '';
   document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-selected', String(b === btn)));
-  document.getElementById('clear').hidden = !['requests', 'broadcasts', 'cache'].includes(view);
+  document.getElementById('clear').hidden = !(view in clearable);
   render();
 }));
 filterInput.addEventListener('input', render);
 document.getElementById('clear').addEventListener('click', async () => {
-  await api(view === 'broadcasts' || view === 'cache' ? view : 'requests', { method: 'DELETE' });
+  await api(clearable[view], { method: 'DELETE' });
   openRequests.clear(); requestDetails.clear(); foldState.clear();
   render();
 });
@@ -762,6 +1073,10 @@ setInterval(() => {
   if (view === 'schedule') schedule.load(false);
   if (view === 'queue') queue.load(false);
   if (view === 'cache') cache.load(false);
+  if (view === 'queries') queries.load(false);
+  if (view === 'logs') logs.load(false);
+  if (view === 'exceptions') exceptions.load(false);
+  if (view === 'mail') mail.load(false);
 }, 2000);
 render();
 

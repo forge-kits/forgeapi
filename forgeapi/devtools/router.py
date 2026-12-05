@@ -7,13 +7,14 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.responses import HTMLResponse, JSONResponse
 from starlette.requests import HTTPConnection
 
+from .activity import describe_exceptions, describe_logs, describe_mail, describe_queries
 from .cache_info import describe_cache
 from .channels import describe_broadcasts
 from .introspect import describe_database, describe_models, describe_routes
 from .queue_info import describe_queue
 from .schedule_info import describe_schedule
 from .settings import PATH
-from .store import broadcasts, cache_ops, store
+from .store import broadcasts, cache_ops, exceptions, mails, store
 
 _LOCAL = frozenset({"127.0.0.1", "::1", "localhost"})
 
@@ -78,6 +79,32 @@ def build_router() -> APIRouter:
     @router.delete("/api/requests")
     async def clear() -> JSONResponse:
         store.clear()
+        return _json({"cleared": True})
+
+    @router.get("/api/queries")
+    async def queries() -> JSONResponse:
+        return _json(describe_queries())
+
+    @router.get("/api/logs")
+    async def logs() -> JSONResponse:
+        return _json(describe_logs())
+
+    @router.get("/api/exceptions")
+    async def exception_list() -> JSONResponse:
+        return _json(describe_exceptions())
+
+    @router.delete("/api/exceptions")
+    async def clear_exceptions() -> JSONResponse:
+        exceptions.clear()
+        return _json({"cleared": True})
+
+    @router.get("/api/mail")
+    async def mail_list() -> JSONResponse:
+        return _json(describe_mail())
+
+    @router.delete("/api/mail")
+    async def clear_mail() -> JSONResponse:
+        mails.clear()
         return _json({"cleared": True})
 
     @router.get("/api/routes")

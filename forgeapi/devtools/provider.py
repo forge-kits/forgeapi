@@ -17,13 +17,14 @@ class DevtoolsProvider(Provider):
     def register(self) -> None:
         if not devtools_enabled(self.config):
             return
-        from .hooks import install_broadcast_hook, install_cache_hook, install_log_hook
+        from .hooks import install_broadcast_hook, install_cache_hook, install_log_hook, install_mail_hook
         from .middleware import DevtoolsMiddleware
 
         self.app.add_middleware(DevtoolsMiddleware)
         install_log_hook()
         install_broadcast_hook()
         install_cache_hook()
+        install_mail_hook()
 
     def boot(self) -> None:
         if not devtools_enabled(self.config):

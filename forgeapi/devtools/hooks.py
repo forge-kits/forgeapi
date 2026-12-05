@@ -16,7 +16,7 @@ from typing import Any
 from contextvars import ContextVar
 
 from .context import current
-from .store import BroadcastEvent, CacheOp, Delivery, LogRecord, SqlRecord, broadcasts, cache_ops
+from .store import BroadcastEvent, CacheOp, Delivery, LogRecord, MailRecord, SqlRecord, broadcasts, cache_ops, mails
 
 _SQL_METHODS = ("execute_query", "execute_insert", "execute_many", "execute_script")
 _PATCHED = "_forgeapi_devtools"
@@ -24,7 +24,7 @@ _PATCHED = "_forgeapi_devtools"
 _SKIP_IN_PATH = ("site-packages/", ".venv/", "/forgeapi/devtools", "lib/python", "<")
 _LOG_SKIP = ("forgeapi.devtools", "forgeapi.access")
 #: Frames of these modules are never "where it came from" (by module name: it holds for any install path).
-_SKIP_MODULES = ("forgeapi.devtools", "forgeapi.broadcasting")
+_SKIP_MODULES = ("forgeapi.devtools", "forgeapi.broadcasting", "forgeapi.mail")
 
 
 # ── SQL ───────────────────────────────────────────────────────────────────────
@@ -365,3 +365,44 @@ def install_cache_hook() -> None:
         method = getattr(_Cache, op)
         if not getattr(method, _PATCHED, False):
             setattr(_Cache, op, _wrap_cache(op, method))
+
+
+# ── Mail ──────────────────────────────────────────────────────────────────────
+
+def _wrap_deliver(original: Any) -> Any:
+    @functools.wraps(original)
+    async def deliver(self: Any, message: Any) -> Any:
+        entry = current.get()
+        location = _caller_location()
+        started = time.perf_counter()
+        error: str | None = None
+        try:
+            return await original(self, message)
+        except Exception as exc:
+            error = f"{type(exc).__name__}: {exc}"[:300]
+            raise
+        finally:
+            mails.add(MailRecord(
+                id=uuid.uuid4().hex,
+                timestamp=datetime.now(timezone.utc).isoformat(),
+                subject=message.subject,
+                from_address=(f"{message.from_name} <{message.from_address}>" if message.from_name else message.from_address),
+                to=list(message.to), cc=list(message.cc), bcc=list(message.bcc),
+                text=message.text[:20000] if message.text else None,
+                html=message.html[:50000] if message.html else None,
+                attachments=[a.filename for a in message.attachments],
+                duration_ms=round((time.perf_counter() - started) * 1000, 3),
+                caller=location,
+                request=f"{entry.method} {entry.path}" if entry else None,
+                error=error,
+            ))
+    setattr(deliver, _PATCHED, True)
+    return deliver
+
+
+def install_mail_hook() -> None:
+    """Record every message handed to the mail driver (``Mail.send`` and the queue's mail job both end in ``deliver``)."""
+    from forgeapi.mail.mail import _Mail
+
+    if not getattr(_Mail.deliver, _PATCHED, False):
+        _Mail.deliver = _wrap_deliver(_Mail.deliver)        # type: ignore[method-assign]

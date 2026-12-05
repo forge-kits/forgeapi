@@ -8,7 +8,7 @@ from tortoise import timezone
 from forgeapi.support import Time
 
 from .bodies import clip
-from .store import cache_ops
+from .store import MAX_CACHE_OPS, cache_ops
 
 SHOWN_KEYS = 200
 _READS = ("get", "pull", "has", "missing", "remember")
@@ -84,4 +84,4 @@ async def describe_cache() -> dict[str, Any]:
     except Exception as exc:        # no table (the cache models are not in config/database.py) or Redis is down
         error = f"{type(exc).__name__}: {exc}"[:240]
     return {"info": info, "stats": _stats(), "keys": keys, "total": total, "keys_error": error,
-            "ops": [{**vars(op)} for op in cache_ops.all()]}
+            "ops": [{**vars(op)} for op in cache_ops.all()], "ops_limit": MAX_CACHE_OPS}
